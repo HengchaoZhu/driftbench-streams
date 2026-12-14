@@ -1,0 +1,13 @@
+# Pre-registered full grid for the non-LLM methods.
+T: 6000
+warmup: 500
+scenarios: [S0, S1, S2, S3, S4, S5]
+dims: [20, 100, 256]
+delays: [0, 10, 50]
+seeds: 30
+seed_start: 100   # confirmatory seeds are disjoint from the development (smoke) seeds 0-2
+methods: [B0_frozen, B1_rolling, B2_rls, B3_drift_refit, B4_hedge, B5_rule, C_keep, C_random, C_greedy, ORACLE]
+linear_kind: lasso
+validator: {update_budget: 20, cooldown: 100, min_window: 50, max_window: 2000}
+controller: {initial: drift_refit, decision_interval: 100, recent_window: 100}
+aci: {alpha: 0.1, gamma: 0.01}

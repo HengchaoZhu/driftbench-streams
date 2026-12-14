@@ -1,0 +1,12 @@
+# Very small config for CI / quick checks (T=1500, 1 seed).
+T: 1500
+warmup: 300
+scenarios: [S0, S1]
+dims: [10]
+delays: [0, 5]
+seeds: 1
+methods: [B0_frozen, B1_rolling, B3_drift_refit, B5_rule, A1_llm]
+validator: {update_budget: 10, cooldown: 50, min_window: 50, max_window: 1000}
+controller: {initial: drift_refit, decision_interval: 100, recent_window: 100}
+aci: {alpha: 0.1, gamma: 0.01}
+llm: {kind: mock}

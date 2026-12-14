@@ -1,0 +1,14 @@
+# Smoke test: d=20, 3 seeds, no label delay. Runs in a few minutes.
+# Development grid starts from rolling_lasso. The full grid uses drift_refit.
+T: 6000
+warmup: 500
+scenarios: [S0, S1, S2, S3, S4, S5]
+dims: [20]
+delays: [0]
+seeds: 3
+methods: [B0_frozen, B1_rolling, B2_rls, B3_drift_refit, B4_hedge, B5_rule, C_keep, C_random, C_greedy, A1_llm, A1_llm_noguard, ORACLE]
+linear_kind: lasso
+validator: {update_budget: 20, cooldown: 100, min_window: 50, max_window: 2000}
+controller: {initial: rolling_lasso, decision_interval: 100, recent_window: 100}
+aci: {alpha: 0.1, gamma: 0.01}
+llm: {kind: mock, policy: rule_like}

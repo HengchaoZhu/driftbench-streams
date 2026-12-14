@@ -1,0 +1,37 @@
+# Reading a run
+
+For each step, predict first. Score a prediction only once its label arrives, then use revealed observations to update. Even with zero delay the current target cannot affect its own prediction. The controller observes summaries and proposes an action. The validator checks the proposal against the budget, cooldown and other constraints.
+
+| Scenario | Change in the stream |
+| --- | --- |
+| S0 | Stationary reference |
+| S1 | Abrupt switches A → B → C |
+| S2 | Gradual transition A → B |
+| S3 | Recurrence A → B → A |
+| S4 | Increasing nonlinear structure |
+| S5 | Sparse coefficients, shifting variance and coefficient drift |
+
+Use B0 for the frozen reference, B1 for a rolling fit, B2 for recursive least squares, B3 for drift-triggered refitting and B4 for Hedge. B5 uses rules to control a model. The oracle has privileged information and should be reported separately.
+
+| Config | Scope | Appropriate use |
+| --- | --- | --- |
+| tiny | 1 seed, 2 scenarios, 2 delays | Installation check |
+| smoke | 3 seeds, 6 scenarios, no delay | Development and debugging |
+| full | 30 seeds, 6 scenarios, 3 dimensions, 3 delays, 10 methods | 16,200 individual runs without external models |
+
+Keep the scenario, dimension, delay and seed paired. Check missing cells before comparing means. The smoke and full grids use different controller starting models. Keep results from each grid in a separate directory. Preserve the effective configuration and environment versions locally. No historical results are bundled.
+
+## Reproduce the reference figure
+
+Run from the repository root after installation. The script reads the per-run CSV, checks the six cells per method and requires the exact seeds 0 through 9.
+
+```sh
+python -m aas.experiments run --config configs/tiny.yaml --scenarios S0 S1 S2 --methods B0_frozen B1_rolling B3_drift_refit B5_rule --seeds 10 --out results/figure --no-plots --workers 4
+python tools/plot_example.py results/figure/results.csv
+```
+
+![Prediction error across 240 runs](docs/results.svg)
+
+Each bar starts at zero. Values show the mean and population standard deviation of per-stream prequential MSE across ten matched seeds. Each stream has 1,500 steps and 300 warm-up steps. The vertical order within each pair is delay 0 followed by delay 5. Small mean differences between the rule controller and drift refit do not establish statistical significance.
+
+Reference environment: Python 3.11.7, NumPy 2.4.6, SciPy 1.17.1, scikit-learn 1.9.1 and River 0.27.0. Floating-point results may vary slightly across platforms.

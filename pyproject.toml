@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+name = "driftbench-streams"
+version = "0.1.0rc2"
+description = "Agentic adaptive statistical modeling under distribution shift: benchmark and controller framework"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "scipy>=1.11", "scikit-learn>=1.4", "pydantic>=2", "pyyaml", "river>=0.21", "matplotlib", "threadpoolctl"]
+
+[project.optional-dependencies]
+llm = ["anthropic"]
+
+dev = ["pytest", "anthropic"]  # anthropic: the adapter tests run against a fake client, no network
+
+[tool.setuptools.packages.find]
+include = ["aas*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

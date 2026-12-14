@@ -1,0 +1,45 @@
+# Local development
+.venv*/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+.idea/
+.vscode/
+.DS_Store
+.coverage
+# Credentials and machine-specific configuration
+.env*
+*.pem
+*.key
+*.p12
+*.pfx
+*credentials*
+*secret*
+*.local.*
+.claude/
+.codex/
+# Inputs, traces and generated artifacts
+/data/
+results/
+reports/
+logs/
+models/
+recordings/
+*.log
+*.csv
+*.json
+*.jsonl
+*.sqlite*
+*.db
+*.parquet
+*.npy
+*.npz
+*.pkl
+*.pt
+*.zip
+*.wav
+*.mp4

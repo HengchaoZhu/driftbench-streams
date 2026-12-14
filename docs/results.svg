@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1220" height="648" viewBox="0 0 1220 648">
+<title>Prequential mean squared error by scenario and label delay</title>
+<rect width="1220" height="648" fill="#f4f8f6" rx="18"/>
+<text x="38" y="53" font-size="34" font-family="Arial, sans-serif" font-weight="700" fill="#11383d">Prediction error under distribution shift</text>
+<text x="38" y="94" font-size="22" font-family="Arial, sans-serif" font-weight="400" fill="#11383d">Prequential MSE   /   Lower is better   /   Mean ± SD across 10 seeds</text>
+<text x="840" y="94" font-size="22" font-family="Arial, sans-serif" font-weight="700" fill="#12796b">Delay 0</text>
+<text x="1025" y="94" font-size="22" font-family="Arial, sans-serif" font-weight="700" fill="#b25a18">Delay 5</text>
+<text x="221" y="157" font-size="23" font-family="Arial, sans-serif" font-weight="700" fill="#11383d">S0   Stationary</text>
+<text x="36" y="228" font-size="21" font-family="Arial, sans-serif" font-weight="700" fill="#11383d">Frozen ridge</text>
+<rect x="221" y="204" width="11.20" height="17" fill="#12796b" rx="4"/>
+<text x="363" y="220" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#12796b">1.017 ± 0.052</text>
+<rect x="221" y="238" width="11.20" height="17" fill="#b25a18" rx="4"/>
+<text x="363" y="254" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#b25a18">1.017 ± 0.052</text>
+<text x="36" y="336" font-size="21" font-family="Arial, sans-serif" font-weight="700" fill="#11383d">Rolling LASSO</text>
+<rect x="221" y="312" width="11.37" height="17" fill="#12796b" rx="4"/>
+<text x="363" y="328" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#12796b">1.032 ± 0.057</text>
+<rect x="221" y="346" width="11.37" height="17" fill="#b25a18" rx="4"/>
+<text x="363" y="362" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#b25a18">1.032 ± 0.057</text>
+<text x="36" y="444" font-size="21" font-family="Arial, sans-serif" font-weight="700" fill="#11383d">Drift refit</text>
+<rect x="221" y="420" width="11.37" height="17" fill="#12796b" rx="4"/>
+<text x="363" y="436" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#12796b">1.032 ± 0.057</text>
+<rect x="221" y="454" width="11.37" height="17" fill="#b25a18" rx="4"/>
+<text x="363" y="470" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#b25a18">1.032 ± 0.057</text>
+<text x="36" y="552" font-size="21" font-family="Arial, sans-serif" font-weight="700" fill="#11383d">Rule controller</text>
+<rect x="221" y="528" width="11.37" height="17" fill="#12796b" rx="4"/>
+<text x="363" y="544" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#12796b">1.032 ± 0.057</text>
+<rect x="221" y="562" width="11.37" height="17" fill="#b25a18" rx="4"/>
+<text x="363" y="578" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#b25a18">1.032 ± 0.057</text>
+<text x="553" y="157" font-size="23" font-family="Arial, sans-serif" font-weight="700" fill="#11383d">S1   Abrupt</text>
+<rect x="553" y="204" width="130.00" height="17" fill="#12796b" rx="4"/>
+<text x="695" y="220" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#12796b">11.801 ± 3.161</text>
+<rect x="553" y="238" width="130.00" height="17" fill="#b25a18" rx="4"/>
+<text x="695" y="254" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#b25a18">11.801 ± 3.178</text>
+<rect x="553" y="312" width="64.13" height="17" fill="#12796b" rx="4"/>
+<text x="695" y="328" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#12796b">5.822 ± 1.558</text>
+<rect x="553" y="346" width="65.43" height="17" fill="#b25a18" rx="4"/>
+<text x="695" y="362" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#b25a18">5.939 ± 1.603</text>
+<rect x="553" y="420" width="26.51" height="17" fill="#12796b" rx="4"/>
+<text x="695" y="436" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#12796b">2.406 ± 0.339</text>
+<rect x="553" y="454" width="27.86" height="17" fill="#b25a18" rx="4"/>
+<text x="695" y="470" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#b25a18">2.529 ± 0.359</text>
+<rect x="553" y="528" width="27.57" height="17" fill="#12796b" rx="4"/>
+<text x="695" y="544" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#12796b">2.503 ± 0.611</text>
+<rect x="553" y="562" width="27.93" height="17" fill="#b25a18" rx="4"/>
+<text x="695" y="578" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#b25a18">2.536 ± 0.371</text>
+<text x="885" y="157" font-size="23" font-family="Arial, sans-serif" font-weight="700" fill="#11383d">S2   Gradual</text>
+<rect x="885" y="204" width="98.98" height="17" fill="#12796b" rx="4"/>
+<text x="1027" y="220" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#12796b">8.985 ± 2.869</text>
+<rect x="885" y="238" width="98.75" height="17" fill="#b25a18" rx="4"/>
+<text x="1027" y="254" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#b25a18">8.964 ± 2.858</text>
+<rect x="885" y="312" width="25.65" height="17" fill="#12796b" rx="4"/>
+<text x="1027" y="328" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#12796b">2.329 ± 0.430</text>
+<rect x="885" y="346" width="26.15" height="17" fill="#b25a18" rx="4"/>
+<text x="1027" y="362" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#b25a18">2.374 ± 0.444</text>
+<rect x="885" y="420" width="16.47" height="17" fill="#12796b" rx="4"/>
+<text x="1027" y="436" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#12796b">1.495 ± 0.128</text>
+<rect x="885" y="454" width="16.73" height="17" fill="#b25a18" rx="4"/>
+<text x="1027" y="470" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#b25a18">1.518 ± 0.131</text>
+<rect x="885" y="528" width="15.99" height="17" fill="#12796b" rx="4"/>
+<text x="1027" y="544" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#12796b">1.451 ± 0.138</text>
+<rect x="885" y="562" width="16.42" height="17" fill="#b25a18" rx="4"/>
+<text x="1027" y="578" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#b25a18">1.491 ± 0.144</text>
+<text x="38" y="620" font-size="19" font-family="Arial, sans-serif" font-weight="400" fill="#11383d">240 runs    /    1,500 steps per stream    /    10 features    /    Shared linear scale from zero</text>
+</svg>
