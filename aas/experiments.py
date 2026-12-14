@@ -9,6 +9,7 @@ import csv
 import multiprocessing as mp
 import threading
 from concurrent.futures import ProcessPoolExecutor
+from itertools import product
 
 from threadpoolctl import threadpool_limits
 import json
@@ -288,19 +289,45 @@ def aggregate(rows: list[dict], metric: str) -> dict:
         return {k: (float(np.nanmean(v)), float(np.nanstd(v)), int(np.sum(~np.isnan(v)))) for k, v in agg.items()}
 
 
+def _completeness(rows: list[dict], cfg: dict) -> str:
+    """Check seed identities against the requested grid, even for entirely absent cells."""
+    methods = cfg["methods"]
+    expected = cfg.get("methods_expected", methods)
+    cells = set(product(cfg["scenarios"], cfg["dims"], cfg["delays"]))
+    start = cfg.get("seed_start", 0)
+    seeds = set(range(start, start + cfg["seeds"]))
+    observed = {}
+    for r in rows:
+        cell = (r["scenario"], r["d"], r["delay"])
+        valid = observed.setdefault((cell, r["method"]), set())
+        if math.isfinite(r["preq_mse"]):
+            valid.add(r["seed"])
+
+    gaps = [f"`{m}` is missing" for m in expected if m not in methods]
+    for cell, method in sorted(observed):
+        if cell not in cells:
+            gaps.append(f"`{method}` unexpected cell {cell}")
+    for method, cell in product(methods, sorted(cells)):
+        actual = observed.get((cell, method), set())
+        if actual == seeds:
+            continue
+        scen, d, delay = cell
+        gap = f"`{method}` {scen} d={d} delay={delay}: {len(actual & seeds)} of {len(seeds)} seeds"
+        if seeds - actual:
+            gap += f", missing seeds {sorted(seeds - actual)}"
+        if actual - seeds:
+            gap += f", unexpected seeds {sorted(actual - seeds)}"
+        gaps.append(gap)
+    if gaps:
+        return f"**INCOMPLETE ({len(gaps)} gaps):** " + "; ".join(gaps[:40]) + (" ..." if len(gaps) > 40 else "")
+    return f"All {len(methods)} methods have {len(seeds)} seeds in each of the {len(cells)} cells."
+
+
 def write_report(rows: list[dict], cfg: dict, out_dir: Path) -> Path:
     methods = cfg["methods"]
     lines = ["# Benchmark report", "", f"Config: `{json.dumps({k: v for k, v in cfg.items() if k != 'llm'})}`", ""]
     lines += [f"LLM adapter: `{cfg.get('llm', 'none')}`", ""]
-    # completeness: a merged report must not silently mix full and partial cells
-    expected, n_seeds = cfg.get("methods_expected", methods), cfg.get("seeds")
-    counts = {k: v[2] for k, v in aggregate(rows, "preq_mse").items()}
-    cells = sorted({k[:3] for k in counts})
-    gaps = [f"`{m}` is missing" for m in expected if m not in methods]
-    gaps += [f"`{m}` {scen} d={d} delay={delay}: {counts.get((scen, d, delay, m), 0)} of {n_seeds} seeds"
-             for m in methods for scen, d, delay in cells if n_seeds and counts.get((scen, d, delay, m), 0) != n_seeds]
-    lines += ["## Completeness", "", f"All {len(methods)} methods have {n_seeds} seeds in each of the {len(cells)} cells." if not gaps
-              else f"**INCOMPLETE ({len(gaps)} gaps):** " + "; ".join(gaps[:40]) + (" ..." if len(gaps) > 40 else ""), ""]
+    lines += ["## Completeness", "", _completeness(rows, cfg), ""]
     for metric in ("preq_mse", "coverage", "rolling_coverage_min", "interval_width", "interval_score", "recovery_time", "switches", "actions", "false_actions", "invalid_actions", "wall_time", "cpu_time", "llm_calls", "llm_errors", "llm_refusals"):
         agg = aggregate(rows, metric)
         if all(np.isnan(v[0]) for v in agg.values()):
