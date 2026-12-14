@@ -30,6 +30,9 @@ scenario, dimension and label delay against the configured seeds, starting at
 if a run needs seeds 100 and 101 but contains 100 and 102, the report lists
 101 as missing and 102 as unexpected. Resolve any gaps before interpreting
 the comparisons. The report still displays available results for debugging.
+Empty slices are allowed alongside populated ones. If all inputs are empty
+or contain only headers, the command exits with status 2 and leaves any
+previous output files unchanged.
 
 ## Reproduce the reference figure
 

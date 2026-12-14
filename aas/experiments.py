@@ -433,6 +433,8 @@ def main(argv=None):
     out = Path(a.out)
     if a.cmd == "report":
         rows = load_results(a.results)
+        if not rows:
+            p.error("no result rows found in the supplied CSV files")
         present = {r["method"] for r in rows}
         cfg["methods_expected"] = cfg["methods"]
         cfg["methods"] = [m for m in METHODS if m in present]

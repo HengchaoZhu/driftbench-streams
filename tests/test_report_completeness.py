@@ -45,3 +45,24 @@ def test_report_flags_unconfigured_delay(tmp_path):
     report = _report(tmp_path, [(0, 100), (0, 101), (5, 100), (5, 101), (10, 100)])
     assert "INCOMPLETE" in report
     assert "unexpected cell ('S1', 4, 10)" in report
+
+
+def test_empty_merge_preserves_previous_results(tmp_path, capsys):
+    _report(tmp_path, [(0, 100)])
+    out = tmp_path / "merged"
+    previous = {f.name: f.read_bytes() for f in out.iterdir()}
+    with pytest.raises(SystemExit) as exc:
+        _report(tmp_path, [])
+    assert exc.value.code == 2
+    assert "no result rows" in capsys.readouterr().err
+    assert {f.name: f.read_bytes() for f in out.iterdir()} == previous
+
+
+def test_empty_slice_is_allowed_alongside_populated_slice(tmp_path):
+    _report(tmp_path, [(0, 100), (0, 101)])
+    empty = tmp_path / "empty.csv"
+    empty.write_text("", encoding="utf-8")
+    out = tmp_path / "partial"
+    main(["report", "--config", str(tmp_path / "grid.yaml"), "--results",
+          str(empty), str(tmp_path / "slice.csv"), "--out", str(out)])
+    assert "INCOMPLETE" in (out / "report.md").read_text(encoding="utf-8")
