@@ -21,6 +21,25 @@ Use B0 for the frozen reference, B1 for a rolling fit, B2 for recursive least sq
 
 Keep the scenario, dimension, delay and seed paired. Check missing cells before comparing means. The smoke and full grids use different controller starting models. Keep results from each grid in a separate directory. Preserve the effective configuration and environment versions locally. No historical results are bundled.
 
+## Check merged experiments
+
+When merging slices, pass the configuration for the entire intended grid to
+`python -m aas.experiments report`. The completeness section checks each
+scenario, dimension and label delay against the configured seeds, starting at
+`seed_start` (default 0). Only finite prequential MSE values count. For example,
+if a run needs seeds 100 and 101 but contains 100 and 102, the report lists
+101 as missing and 102 as unexpected. Resolve any gaps before interpreting
+the comparisons. The report still displays available results for debugging.
+
+A known method outside the configured grid remains visible in the report
+and triggers an `INCOMPLETE` warning. Check the configuration and input
+slices before comparing scores. An unrecognized method name stops the
+merge so a typo cannot silently drop a column.
+
+Empty slices are allowed alongside populated ones. If there are no result
+rows at all or any method name is unrecognized, the command exits with
+status 2 and leaves previous output files unchanged.
+
 ## Reproduce the reference figure
 
 Run from the repository root after installation. The script reads the per-run CSV, checks the six cells per method and requires the exact seeds 0 through 9.
