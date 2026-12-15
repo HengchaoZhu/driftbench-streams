@@ -304,6 +304,7 @@ def _completeness(rows: list[dict], cfg: dict) -> str:
             valid.add(r["seed"])
 
     gaps = [f"`{m}` is missing" for m in expected if m not in methods]
+    gaps += [f"unexpected method `{m}`" for m in methods if m not in expected]
     for cell, method in sorted(observed):
         if cell not in cells:
             gaps.append(f"`{method}` unexpected cell {cell}")
@@ -436,6 +437,9 @@ def main(argv=None):
         if not rows:
             p.error("no result rows found in the supplied CSV files")
         present = {r["method"] for r in rows}
+        unknown = present.difference(METHODS)
+        if unknown:
+            p.error("unknown result methods: " + ", ".join(repr(m) for m in sorted(unknown)))
         cfg["methods_expected"] = cfg["methods"]
         cfg["methods"] = [m for m in METHODS if m in present]
         out.mkdir(parents=True, exist_ok=True)
