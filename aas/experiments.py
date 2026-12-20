@@ -258,7 +258,7 @@ def t_ci(x: np.ndarray, level: float = 0.95) -> tuple[float, float, float]:
 
 
 def paired_comparison(rows: list[dict], treatment: str, reference: str, metric: str = "preq_mse") -> list[dict]:
-    """Per (scenario, d, delay): paired-by-seed relative and absolute improvement of treatment over reference."""
+    """Compare finite observations matched by scenario, dimension, delay and seed."""
     by = {}
     for r in rows:
         by.setdefault((r["scenario"], r["d"], r["delay"]), {}).setdefault(r["method"], {})[r["seed"]] = r[metric]
@@ -266,7 +266,10 @@ def paired_comparison(rows: list[dict], treatment: str, reference: str, metric: 
     for (scen, d, delay), ms in sorted(by.items()):
         if treatment not in ms or reference not in ms:
             continue
-        seeds = sorted(set(ms[treatment]) & set(ms[reference]))
+        shared = ms[treatment].keys() & ms[reference].keys()
+        seeds = sorted(s for s in shared if math.isfinite(ms[treatment][s]) and math.isfinite(ms[reference][s]))
+        if not seeds:
+            continue
         a = np.array([ms[treatment][s] for s in seeds])
         b = np.array([ms[reference][s] for s in seeds])
         with np.errstate(divide="ignore", invalid="ignore"):  # count metrics can be 0 in the reference: use abs. there
@@ -361,6 +364,9 @@ def write_report(rows: list[dict], cfg: dict, out_dir: Path) -> Path:
             lines.append(f"| {m} | {c['scenario']} | {c['d']} | {c['delay']} | {c['n']} | "
                          f"{c['rel_improvement']:+.3f} [{c['rel_lo']:+.3f}, {c['rel_hi']:+.3f}] | "
                          f"{c['abs_improvement']:+.3f} [{c['abs_lo']:+.3f}, {c['abs_hi']:+.3f}] | {c['wins']}/{c['n']} |")
+    no_pairs = "Not available because no shared seeds have finite scores for both methods."
+    if not comps and len(methods) > 1:
+        lines += ["", no_pairs]
     # pre-registered contrasts beyond the single reference (H2/H3): [treatment, reference, metric]
     target = 1 - cfg.get("aci", {}).get("alpha", 0.1)
     for r in rows:
@@ -369,7 +375,7 @@ def write_report(rows: list[dict], cfg: dict, out_dir: Path) -> Path:
         cs = paired_comparison(rows, treatment, ref, metric) if {treatment, ref} <= set(methods) else []
         lines += ["", f"## Contrast `{treatment}` vs `{ref}` on {metric} (reference minus treatment, positive = treatment better; 95% t-CI over seeds)", ""]
         if not cs:
-            lines.append("Not available: one of the two methods has no rows.")
+            lines.append(no_pairs)
             continue
         better, worse = sum(c["abs_lo"] > 0 for c in cs), sum(c["abs_hi"] < 0 for c in cs)
         lines += [f"Cells with the CI excluding 0: {better} better, {worse} worse, {len(cs) - better - worse} undecided of {len(cs)}.", "",

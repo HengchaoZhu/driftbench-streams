@@ -31,6 +31,11 @@ if a run needs seeds 100 and 101 but contains 100 and 102, the report lists
 101 as missing and 102 as unexpected. Resolve any gaps before interpreting
 the comparisons. The report still displays available results for debugging.
 
+In paired comparisons, `n` counts seeds with a finite value of the selected
+metric for both methods in the same scenario, dimension and delay. A cell
+with no such pairs contributes no estimate to the report or `paired.json`.
+Individual method summaries may still be available for that cell.
+
 A known method outside the configured grid remains visible in the report
 and triggers an `INCOMPLETE` warning. Check the configuration and input
 slices before comparing scores. An unrecognized method name stops the

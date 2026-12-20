@@ -1,10 +1,11 @@
 """Check merged reports against the requested grid, including absent slices."""
 import csv
+import json
 
 import pytest
 import yaml
 
-from aas.experiments import main
+from aas.experiments import main, paired_comparison, write_report
 
 
 def _report(tmp_path, pairs, methods=("B0_frozen",)):
@@ -80,3 +81,30 @@ def test_unconfigured_known_method_is_visible_and_flagged(tmp_path):
     assert "INCOMPLETE" in report
     assert "unexpected method `B1_rolling`" in report
     assert "| B0_frozen | B1_rolling |" in report
+
+
+def test_paired_statistics_use_only_finite_shared_seeds():
+    rows = [
+        {"scenario": "S1", "d": 4, "delay": 5, "method": method, "seed": seed, "preq_mse": value}
+        for method, scores in [("B0_frozen", [4, 2, 3, float("inf")]),
+                               ("B5_rule", [2, 3, float("nan"), 1])]
+        for seed, value in enumerate(scores)
+    ]
+    result, = paired_comparison(rows, "B5_rule", "B0_frozen")
+    assert result["n"] == 2
+    assert result["wins"] == 1
+    assert result["abs_improvement"] == pytest.approx(0.5)
+    assert result["rel_improvement"] == pytest.approx(0.0)
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+def test_disjoint_seeds_produce_no_paired_estimates(tmp_path):
+    cfg = {"methods": ["B0_frozen", "B5_rule"], "scenarios": ["S1"], "dims": [4],
+           "delays": [5], "seeds": 2, "contrasts": [["B5_rule", "B0_frozen", "preq_mse"]]}
+    rows = [{"scenario": "S1", "d": 4, "delay": 5, "method": method, "seed": seed, "preq_mse": 1.0}
+            for seed, method in enumerate(cfg["methods"])]
+    report = write_report(rows, cfg, tmp_path).read_text(encoding="utf-8")
+    assert "INCOMPLETE" in report
+    assert "no shared seeds" in report
+    assert "0/0" not in report
+    assert json.loads((tmp_path / "paired.json").read_text(encoding="utf-8")) == []
