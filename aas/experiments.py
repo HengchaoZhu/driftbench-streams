@@ -384,8 +384,13 @@ def write_report(rows: list[dict], cfg: dict, out_dir: Path) -> Path:
             comps.append({**c, "metric": metric})
             lines.append(f"| {c['scenario']} | {c['d']} | {c['delay']} | {c['n']} | "
                          f"{c['abs_improvement']:+.3f} [{c['abs_lo']:+.3f}, {c['abs_hi']:+.3f}] | {c['wins']}/{c['n']} |")
-    with open(out_dir / "paired.json", "w") as f:
-        json.dump(comps, f, indent=1)
+    # JSON has no NaN or infinity. Preserve finite estimates even when a bound is unavailable.
+    paired_rows = [
+        {key: None if isinstance(value, float) and not math.isfinite(value) else value
+         for key, value in comparison.items()}
+        for comparison in comps
+    ]
+    (out_dir / "paired.json").write_text(json.dumps(paired_rows, indent=1, allow_nan=False), encoding="utf-8")
     lines += ["", "## Ablation mapping", "", "| group | method | drift detection | dynamic modeling | AI controller | guardrails |", "|---|---|---|---|---|---|",
               "| G0 | B0_frozen | — | — | — | — |", "| G1 | B5_rule | ✓ | ✓ | — | ✓ |",
               "| G2 | A1_llm_noguard | ✓ | ✓ | ✓ | — |", "| G3 | A1_llm | ✓ | ✓ | ✓ | ✓ |",

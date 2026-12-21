@@ -108,3 +108,24 @@ def test_disjoint_seeds_produce_no_paired_estimates(tmp_path):
     assert "no shared seeds" in report
     assert "0/0" not in report
     assert json.loads((tmp_path / "paired.json").read_text(encoding="utf-8")) == []
+
+
+@pytest.mark.parametrize("reference, seeds, relative, bound", [
+    (2.0, 1, 0.5, None),   # One pair has no confidence interval.
+    (0.0, 1, None, None),  # Relative improvement is undefined at zero.
+    (1.0, 2, 0.0, 0.0),   # Two identical ties give a genuine zero interval.
+])
+def test_paired_export_is_strict_json(tmp_path, reference, seeds, relative, bound):
+    cfg = {"methods": ["B0_frozen", "B5_rule"], "reference_method": "B0_frozen",
+           "scenarios": ["S1"], "dims": [4], "delays": [5], "seeds": seeds}
+    rows = [{"scenario": "S1", "d": 4, "delay": 5, "method": method, "seed": seed, "preq_mse": value}
+            for method, value in [("B0_frozen", reference), ("B5_rule", 1.0)]
+            for seed in range(seeds)]
+    write_report(rows, cfg, tmp_path)
+    raw = (tmp_path / "paired.json").read_text(encoding="utf-8")
+    result, = json.loads(raw, parse_constant=lambda token: pytest.fail(f"Invalid JSON number {token}"))
+    assert result["n"] == seeds
+    assert result["rel_improvement"] == relative
+    assert result["abs_improvement"] == reference - 1.0
+    for key in ("rel_lo", "rel_hi", "abs_lo", "abs_hi"):
+        assert result[key] == bound

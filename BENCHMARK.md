@@ -36,6 +36,11 @@ metric for both methods in the same scenario, dimension and delay. A cell
 with no such pairs contributes no estimate to the report or `paired.json`.
 Individual method summaries may still be available for that cell.
 
+In `paired.json`, `null` marks an unavailable statistic. With one matched
+seed, the improvement is reported but its confidence bounds are `null`.
+If the reference score is zero, use the absolute improvement because
+relative improvement is undefined. A measured zero stays numeric.
+
 A known method outside the configured grid remains visible in the report
 and triggers an `INCOMPLETE` warning. Check the configuration and input
 slices before comparing scores. An unrecognized method name stops the
