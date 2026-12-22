@@ -225,10 +225,16 @@ def load_results(paths: list[str | Path]) -> list[dict]:
     If the same (method, scenario, d, delay, seed) appears in several files, the row from the file listed
     last wins, so a re-run slice (e.g. after a numerical fix) can override an earlier one.
     """
+    required = {"method", "scenario", "d", "delay", "seed", "preq_mse"}
     rows = []
     for p in paths:
         with open(p, newline="") as f:
-            for r in csv.DictReader(f):
+            reader = csv.DictReader(f)
+            missing = required.difference(reader.fieldnames or ())
+            for r in reader:
+                # Header-only slices are harmless when another slice has data.
+                if missing:
+                    raise ValueError(f"{Path(p).name}: missing required columns: {', '.join(sorted(missing))}")
                 row = {}
                 for k, v in r.items():
                     if k in ("method", "scenario", "llm_adapter", "llm_prompt"):
@@ -444,7 +450,10 @@ def main(argv=None):
     cfg = yaml.safe_load(open(a.config))
     out = Path(a.out)
     if a.cmd == "report":
-        rows = load_results(a.results)
+        try:
+            rows = load_results(a.results)
+        except ValueError as exc:
+            p.error(str(exc))
         if not rows:
             p.error("no result rows found in the supplied CSV files")
         present = {r["method"] for r in rows}

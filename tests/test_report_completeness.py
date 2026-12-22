@@ -65,10 +65,31 @@ def test_invalid_merge_preserves_previous_results(tmp_path, capsys, methods, mes
     assert {f.name: f.read_bytes() for f in out.iterdir()} == previous
 
 
-def test_empty_slice_is_allowed_alongside_populated_slice(tmp_path):
+@pytest.mark.parametrize("missing", ["seed", "preq_mse"])
+def test_missing_column_in_later_slice_preserves_previous_results(tmp_path, capsys, missing):
+    _report(tmp_path, [(0, 100)])
+    out = tmp_path / "merged"
+    previous = {f.name: f.read_bytes() for f in out.iterdir()}
+    other = tmp_path / "other.csv"
+    row = {"method": "B0_frozen", "scenario": "S1", "d": 4, "delay": 0, "seed": 101, "preq_mse": 2.0}
+    del row[missing]
+    with other.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=row.keys())
+        writer.writeheader()
+        writer.writerow(row)
+    with pytest.raises(SystemExit) as exc:
+        main(["report", "--config", str(tmp_path / "grid.yaml"), "--results",
+              str(tmp_path / "slice.csv"), str(other), "--out", str(out)])
+    assert exc.value.code == 2
+    assert f"other.csv: missing required columns: {missing}" in capsys.readouterr().err
+    assert {f.name: f.read_bytes() for f in out.iterdir()} == previous
+
+
+@pytest.mark.parametrize("contents", ["", "method,scenario\n"])
+def test_empty_slice_is_allowed_alongside_populated_slice(tmp_path, contents):
     _report(tmp_path, [(0, 100), (0, 101)])
     empty = tmp_path / "empty.csv"
-    empty.write_text("", encoding="utf-8")
+    empty.write_text(contents, encoding="utf-8")
     out = tmp_path / "partial"
     main(["report", "--config", str(tmp_path / "grid.yaml"), "--results",
           str(empty), str(tmp_path / "slice.csv"), "--out", str(out)])

@@ -46,9 +46,12 @@ and triggers an `INCOMPLETE` warning. Check the configuration and input
 slices before comparing scores. An unrecognized method name stops the
 merge so a typo cannot silently drop a column.
 
-Empty slices are allowed alongside populated ones. If there are no result
-rows at all or any method name is unrecognized, the command exits with
-status 2 and leaves previous output files unchanged.
+Each CSV with data rows must include `method`, `scenario`, `d`, `delay`,
+`seed` and `preq_mse`. The command identifies the file and any missing
+columns before writing output. Empty and header-only slices are allowed
+alongside populated ones. If a populated slice lacks a required column,
+there are no result rows at all, or a method name is unrecognized, the
+command exits with status 2 and leaves previous output files unchanged.
 
 ## Reproduce the reference figure
 
