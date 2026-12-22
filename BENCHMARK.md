@@ -21,6 +21,38 @@ Use B0 for the frozen reference, B1 for a rolling fit, B2 for recursive least sq
 
 Keep the scenario, dimension, delay and seed paired. Check missing cells before comparing means. The smoke and full grids use different controller starting models. Keep results from each grid in a separate directory. Preserve the effective configuration and environment versions locally. No historical results are bundled.
 
+## Check merged experiments
+
+When merging slices, pass the configuration for the entire intended grid to
+`python -m aas.experiments report`. The completeness section checks each
+scenario, dimension and label delay against the configured seeds, starting at
+`seed_start` (default 0). Only finite prequential MSE values count. For example,
+if a run needs seeds 100 and 101 but contains 100 and 102, the report lists
+101 as missing and 102 as unexpected. Resolve any gaps before interpreting
+the comparisons. The report still displays available results for debugging.
+
+In paired comparisons, `n` counts seeds with a finite value of the selected
+metric for both methods in the same scenario, dimension and delay. A cell
+with no such pairs contributes no estimate to the report or `paired.json`.
+Individual method summaries may still be available for that cell.
+
+In `paired.json`, `null` marks an unavailable statistic. With one matched
+seed, the improvement is reported but its confidence bounds are `null`.
+If the reference score is zero, use the absolute improvement because
+relative improvement is undefined. A measured zero stays numeric.
+
+A known method outside the configured grid remains visible in the report
+and triggers an `INCOMPLETE` warning. Check the configuration and input
+slices before comparing scores. An unrecognized method name stops the
+merge so a typo cannot silently drop a column.
+
+Each CSV with data rows must include `method`, `scenario`, `d`, `delay`,
+`seed` and `preq_mse`. The command identifies the file and any missing
+columns before writing output. Empty and header-only slices are allowed
+alongside populated ones. If a populated slice lacks a required column,
+there are no result rows at all, or a method name is unrecognized, the
+command exits with status 2 and leaves previous output files unchanged.
+
 ## Reproduce the reference figure
 
 Run from the repository root after installation. The script reads the per-run CSV, checks the six cells per method and requires the exact seeds 0 through 9.
