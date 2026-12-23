@@ -5,6 +5,8 @@ false-action counts are whole-run counters: the controller is also consulted dur
 """
 from __future__ import annotations
 
+from itertools import pairwise
+
 import numpy as np
 
 from aas.engine import RunLog
@@ -18,16 +20,19 @@ def rolling_mean(x: np.ndarray, w: int) -> np.ndarray:
 
 
 def recovery_time(sq_err: np.ndarray, cp: int, window: int = 100, tol: float = 1.5, horizon: int = 1500) -> float:
-    """Steps after cp until the rolling MSE returns to within tol x its pre-change level (nan if never within
-    `horizon`). Relative to the model's own pre-change level, so a model that never recovered from an earlier
-    change can be scored as recovered quickly from the next one."""
-    if cp - window < 0:
+    """Count observations from cp through the first qualifying post-change window.
+
+    The threshold is tol times the model's own MSE immediately before cp.
+    Return NaN if no full window qualifies within the first horizon observations.
+    """
+    post = sq_err[cp:cp + horizon]
+    if cp < window or len(post) < window:
         return float("nan")
     pre = float(np.mean(sq_err[cp - window:cp]))
-    rm = rolling_mean(sq_err, window)
-    for t in range(cp + window, min(cp + horizon, len(sq_err))):
-        if rm[t] <= tol * pre:
-            return float(t - cp)
+    rm = rolling_mean(post, window)
+    for count in range(window, len(post) + 1):
+        if rm[count - 1] <= tol * pre:
+            return float(count)
     return float("nan")
 
 
@@ -48,7 +53,13 @@ def summarize(log: RunLog, t0: int, change_points: list[int], alarm_tolerance: i
     for r in np.unique(log.regime[sl]):
         m = log.regime[sl] == r
         out[f"mse_regime{int(r)}"] = float(np.mean(err[m] ** 2))
-    rts = [r for r in (recovery_time(sq, cp) for cp in change_points if cp >= t0) if not np.isnan(r)]
+    changes = sorted(cp for cp in change_points if t0 <= cp < len(sq))
+    rts = []
+    for cp, stop in pairwise(changes + [len(sq)]):
+        # A later shift can lower error even if the model never adapted to this one.
+        delay = recovery_time(sq[:stop], cp)
+        if not np.isnan(delay):
+            rts.append(delay)
     out["recovery_time"] = float(np.mean(rts)) if rts else float("nan")  # mean over the change points that recovered
     finite = np.isfinite(log.lo[sl])
     if finite.any():

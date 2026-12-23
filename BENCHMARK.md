@@ -21,6 +21,19 @@ Use B0 for the frozen reference, B1 for a rolling fit, B2 for recursive least sq
 
 Keep the scenario, dimension, delay and seed paired. Check missing cells before comparing means. The smoke and full grids use different controller starting models. Keep results from each grid in a separate directory. Preserve the effective configuration and environment versions locally. No historical results are bundled.
 
+## Read recovery time
+
+For each change point in the evaluation period, compare the model's rolling
+100-observation MSE with its MSE over the 100 observations just before the
+change. Recovery occurs when a full post-change window reaches at most 1.5
+times that baseline. Count observations starting with the first changed
+sample, so the earliest recovery is 100.
+
+The search ends after 1,500 observations, at the end of the stream or just
+before the next change, whichever comes first. In S3 (A → B → A), returning
+to A cannot count as recovery during B. Each run averages only changes that
+recovered. If none recovered, the run has no recovery time.
+
 ## Check merged experiments
 
 When merging slices, pass the configuration for the entire intended grid to
