@@ -1,0 +1,107 @@
+"""The offline replay command uses generated CSV fixtures in CI."""
+import csv
+from datetime import datetime, timedelta
+
+import numpy as np
+import pytest
+
+from aas.data.real import BIKE_FEATURES
+from aas.control import ActionValidator, RuleController, ValidatorConfig
+from aas.models import build_library
+from aas.replay import (SENSORS, BudgetFallback, aligned_stream, calendar_stream,
+                        evaluate, main, read_series, replay)
+
+
+def _bike(tmp_path, rows=180):
+    path = tmp_path / "bike.csv"
+    with path.open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["dteday", *BIKE_FEATURES, "cnt", "casual", "registered"])
+        for i in range(rows):
+            ts = datetime(2020, 1, 1) + timedelta(hours=i + (i >= 100))
+            features = dict.fromkeys(BIKE_FEATURES, 1)
+            features.update(hr=ts.hour, workingday=int(ts.weekday() < 5))
+            writer.writerow([ts.date(), *features.values(), i, i, 0])
+    return path
+
+
+def test_delays_share_the_same_target_rows_and_report_a_gap(tmp_path):
+    path = _bike(tmp_path)
+    rows = list(replay("bike", path, 60, ["last"]))
+    assert [r["delay"] for r in rows] == [0, 24]
+    assert [r["n"] for r in rows] == [72, 72]
+    assert [r["mae"] for r in rows] == [1.0, 25.0]
+    assert all(r["first"] == "2020-01-05T13:00:00" and r["cadence_breaks"] == 1 for r in rows)
+    assert all("recovery_time" not in r and "false_alarms" not in r for r in rows)
+
+
+@pytest.mark.parametrize("delay", [0, 24])
+def test_first_scored_prediction_does_not_use_the_arriving_label(tmp_path, delay):
+    _, x, y = read_series("bike", _bike(tmp_path))
+    assert x.shape[1] == len(BIKE_FEATURES)
+    s = aligned_stream("bike", x, y, delay, 60)
+    perturbed = y.copy()
+    perturbed[48 + 60 - delay:] += 500
+    changed = aligned_stream("bike", x, perturbed, delay, 60)
+    assert np.array_equal(s.X[:61], changed.X[:61])
+    assert changed.X[61, -2] != s.X[61, -2]
+    assert evaluate(s, "B0_frozen").yhat[60] == evaluate(changed, "B0_frozen").yhat[60]
+    clock = calendar_stream(s, x)
+    assert clock.d == s.d + 48
+    assert np.all(clock.X[:, -48:].sum(axis=1) == 1)
+
+
+def test_energy_uses_only_sensor_channels(tmp_path):
+    path = tmp_path / "energy.csv"
+    with path.open("w", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["date", *SENSORS, "lights", "T_out", "Appliances"])
+        for i in range(130):
+            stamp = datetime(2020, 1, 1) + timedelta(minutes=10 * i)
+            writer.writerow([stamp, *([i % 5] * 18), "unused", "unused", i])
+    _, x, _ = read_series("energy", path)
+    assert x.shape == (130, 18)
+    rows = list(replay("energy", path, 50, ["last"]))
+    assert [r["mae"] for r in rows] == [1.0, 7.0]
+    assert all(r["n"] == 68 and r["cadence_breaks"] == 0 for r in rows)
+
+
+@pytest.mark.parametrize("bad", ["timestamp", "nan", "short"])
+def test_bad_inputs_preserve_results(tmp_path, bad):
+    path = _bike(tmp_path, 50 if bad == "short" else 180)
+    lines = path.read_text().splitlines()
+    if bad == "timestamp":
+        lines[2] = lines[1]
+    if bad == "nan":
+        lines[1] = lines[1].replace(",1,", ",nan,", 1)
+    path.write_text("\n".join(lines))
+    out = tmp_path / "result.csv"
+    out.write_text("prior")
+    with pytest.raises(SystemExit) as exc:
+        main(["bike", "--csv", str(path), "--out", str(out), "--warmup", "60", "--methods", "last"])
+    assert exc.value.code == 2
+    assert out.read_text() == "prior"
+
+
+def test_replay_writes_only_summary_rows(tmp_path):
+    out = tmp_path / "results" / "score.csv"
+    main(["bike", "--csv", str(_bike(tmp_path)), "--out", str(out), "--warmup", "60",
+          "--methods", "last", "B1_clock", "B3_keep500", "B5_fallback", "B5_keep500", "B5_both"])
+    with out.open() as f:
+        rows = list(csv.DictReader(f))
+    assert len(rows) == 12
+    assert all(r["mae_block_8"] for r in rows)
+    assert list(out.parent.iterdir()) == [out]
+
+
+def test_fallback_changes_output_only_when_the_budget_runs_out():
+    pool = build_library(3, 100)
+    model = BudgetFallback(pool, RuleController(), ActionValidator(ValidatorConfig()), initial="drift_refit")
+    x = np.ones(3)
+    pool["online_rls"].observe(x, 10.0)
+    expected = float(model.hedge.w @ model.hedge.member_predictions(x))
+    assert expected > 0
+    assert model.predict(x) == 0
+    model.budget = 0
+    assert model.predict(x) == pytest.approx(expected)
+    assert model.ensemble_mode and model.actions_taken == 0
