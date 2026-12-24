@@ -21,6 +21,26 @@ Use B0 for the frozen reference, B1 for a rolling fit, B2 for recursive least sq
 
 Keep the scenario, dimension, delay and seed paired. Check missing cells before comparing means. The smoke and full grids use different controller starting models. Keep results from each grid in a separate directory. Preserve the effective configuration and environment versions locally. No historical results are bundled.
 
+## Compare delayed predictions for B3
+
+B3 predicts at step `s`. When its label arrives at `s + delay`, the detector
+evaluates the same input again, before learning that label. A refit in between
+can change the prediction. The two measurements below describe the same model
+on the same observations. The detector still uses the recomputed value.
+
+| Field in results.csv | What it measures |
+| --- | --- |
+| `b3_n_revealed` | Predictions in the evaluation period whose labels arrived during the run |
+| `b3_n_changed` | Pairs whose predictions differ by more than 1e-8 in absolute value |
+| `b3_emitted_mse` | Mean squared error of B3's original predictions over those pairs |
+| `b3_recomputed_mse` | Mean squared error of the predictions used by the detector over those pairs |
+
+For Hedge and controlled runs, these fields follow the `drift_refit` member
+even when a different model supplies the output. Runs without B3 have no
+paired metrics. With zero eligible pairs the counts are zero and both errors
+are unavailable. The main `preq_mse` still scores the system output over the
+entire evaluation period, including the delayed tail.
+
 ## Read recovery time
 
 For each change point in the evaluation period, compare the model's rolling

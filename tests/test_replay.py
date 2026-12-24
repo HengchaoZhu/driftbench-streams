@@ -119,6 +119,25 @@ def test_replay_writes_only_summary_rows(tmp_path):
     assert list(out.parent.iterdir()) == [out]
 
 
+def test_csv_pairs_only_revealed_b3_predictions_even_when_first_method_has_no_b3(tmp_path):
+    out = tmp_path / "scores.csv"
+    main(["bike", "--csv", str(_bike(tmp_path, 120)), "--out", str(out), "--warmup", "60",
+          "--methods", "last", "B3_keep500", "B4_hedge", "B5_rule"])
+    with out.open(newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len(rows) == 8
+    for row in rows:
+        assert row["n"] == "12"
+        if row["method"] == "last":
+            assert all(row[k] == "" for k in ("b3_n_revealed", "b3_n_changed", "b3_emitted_mse", "b3_recomputed_mse"))
+        elif int(row["delay"]) == 24:
+            assert row["b3_n_revealed"] == row["b3_n_changed"] == "0"
+            assert row["b3_emitted_mse"] == row["b3_recomputed_mse"] == ""
+        else:
+            assert row["b3_n_revealed"] == "12" and row["b3_n_changed"] == "0"
+            assert float(row["b3_emitted_mse"]) == float(row["b3_recomputed_mse"])
+
+
 def test_fallback_changes_output_only_when_the_budget_runs_out():
     pool = build_library(3, 100)
     model = BudgetFallback(pool, RuleController(), ActionValidator(ValidatorConfig()), initial="drift_refit")

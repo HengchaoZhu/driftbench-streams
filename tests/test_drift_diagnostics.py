@@ -1,0 +1,75 @@
+"""Compare predictions at issue and at label arrival on matched observations."""
+import numpy as np
+import pytest
+
+from aas.control import ActionValidator, ControlledModel, KeepController, ValidatorConfig
+from aas.data.synthetic import make_stream
+from aas.engine import run_stream
+from aas.experiments import run_one
+from aas.metrics import summarize
+from aas.models import DriftRefit, HedgeEnsemble, OnlineRLS
+
+
+def _drift():
+    return DriftRefit(kind="ridge", window=80, refit_every=10)
+
+
+@pytest.mark.parametrize("wrapper", ["standalone", "hedge", "shadow"])
+def test_delayed_b3_uses_its_own_forecast_and_pre_update_refit(wrapper):
+    stream = make_stream("S1", d=4, T=180, delay=7, warmup=35, seed=8)
+    pool = {"online_rls": OnlineRLS(4), "drift_refit": _drift()}
+    if wrapper == "hedge":
+        model = HedgeEnsemble(pool)
+    elif wrapper == "shadow":
+        model = ControlledModel(pool, KeepController(), ActionValidator(ValidatorConfig()), initial="online_rls")
+    else:
+        model = pool["drift_refit"]
+    log = run_stream(stream, model)
+
+    # Independently replay the candidate, including regular refits while labels are in flight.
+    reference = _drift()
+    issued, pairs = [], []
+    for t, x in enumerate(stream.X):
+        issued.append(reference.predict(x))
+        s = t - stream.delay
+        if s >= 0:
+            pairs.append((issued[s], reference.predict(stream.X[s])))
+            reference.observe(stream.X[s], stream.y[s])
+    np.testing.assert_allclose(log.b3_predictions, pairs)
+    if wrapper != "standalone":
+        assert not np.allclose(log.yhat, issued)
+    assert pool["drift_refit"].n_seen == len(pairs)
+
+    start = 56  # later than warm-up, as in a held-out test period
+    scores = summarize(log, start, stream.change_points)
+    sent, recomputed = np.array(pairs[start:]).T
+    targets = stream.y[start:len(pairs)]
+    assert scores["b3_n_revealed"] == len(targets)
+    assert scores["b3_n_changed"] == np.count_nonzero(abs(sent - recomputed) > 1e-8) > 0
+    assert scores["b3_emitted_mse"] == pytest.approx(np.mean((sent - targets) ** 2))
+    assert scores["b3_recomputed_mse"] == pytest.approx(np.mean((recomputed - targets) ** 2))
+    assert scores["preq_mse"] == pytest.approx(np.mean((log.yhat[start:] - stream.y[start:]) ** 2))
+
+
+def test_instant_feedback_and_models_without_b3():
+    stream = make_stream("S0", d=4, T=140, delay=0, warmup=40)
+    scores, _ = run_one("B3_drift_refit", stream, {"test_start": 60}, seed=0)
+    assert scores["b3_n_revealed"] == 80
+    assert scores["b3_n_changed"] == 0
+    assert scores["b3_emitted_mse"] == scores["b3_recomputed_mse"] == scores["preq_mse"]
+    other, log = run_one("B2_rls", stream, {}, seed=0)
+    assert log.b3_predictions is None
+    assert not any(k.startswith("b3_") for k in other)
+
+
+def test_unrevealed_tail_does_not_enter_the_paired_comparison():
+    stream = make_stream("S0", d=4, T=100, delay=8, warmup=30)
+    before = run_stream(stream, _drift())
+    stream.y[-8:] += 1000
+    after = run_stream(stream, _drift())
+    np.testing.assert_array_equal(before.b3_predictions, after.b3_predictions)
+    for log in (before, after):
+        scores = summarize(log, 92, [])
+        assert scores["b3_n_revealed"] == scores["b3_n_changed"] == 0
+        assert "b3_emitted_mse" not in scores and "b3_recomputed_mse" not in scores
+    assert summarize(before, 92, [])["preq_mse"] != summarize(after, 92, [])["preq_mse"]

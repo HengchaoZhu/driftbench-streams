@@ -53,6 +53,15 @@ def summarize(log: RunLog, t0: int, change_points: list[int], alarm_tolerance: i
     for r in np.unique(log.regime[sl]):
         m = log.regime[sl] == r
         out[f"mse_regime{int(r)}"] = float(np.mean(err[m] ** 2))
+    if log.b3_predictions is not None:
+        # Compare exactly the same targets. The final delayed labels never reached the detector.
+        issued, recomputed = log.b3_predictions[sl].T
+        out["b3_n_revealed"] = len(issued)
+        out["b3_n_changed"] = int(np.count_nonzero(np.abs(issued - recomputed) > 1e-8))
+        if len(issued):
+            targets = log.y[t0:t0 + len(issued)]
+            out["b3_emitted_mse"] = float(np.mean((issued - targets) ** 2))
+            out["b3_recomputed_mse"] = float(np.mean((recomputed - targets) ** 2))
     changes = sorted(cp for cp in change_points if t0 <= cp < len(sq))
     rts = []
     for cp, stop in pairwise(changes + [len(sq)]):
