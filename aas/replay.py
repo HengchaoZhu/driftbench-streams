@@ -129,6 +129,10 @@ def score(stream, method, log):
     error = log.yhat[start:] - log.y[start:]
     if not np.isfinite(error).all():
         raise ValueError(f"Nonfinite errors for {method}")
+    # Match summarize's scoring mask. ACI may still be calibrating at the end of a short run.
+    n_intervals = int(np.count_nonzero(np.isfinite(log.lo[start:])))
+    if n_intervals == 0:
+        m.update(coverage=None, interval_width=None, interval_score=None)
     stats = {k: m[k] for k in ("mae", "rmse", "preq_mse", "coverage", "interval_width",
                                 "interval_score", "n_refits", "actions", "switches", "cpu_time")}
     hist = log.extra.get("history", [])
@@ -136,6 +140,7 @@ def score(stream, method, log):
     exhausted = log.extra.get("remaining_budget") == 0 and bool(executed)
     return {
         "dataset": stream.name, "delay": stream.delay, "method": method, "n": len(error), **stats,
+        "n_intervals": n_intervals,
         "budget_rejections": sum(h["rejected"] == "budget exhausted" for h in hist),
         "budget_spent_at": executed[-1]["t"] if exhausted else None,
         "convergence_warnings": log.extra["convergence_warnings"],

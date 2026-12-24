@@ -25,6 +25,10 @@ At step t the model predicts, then observes the label at t minus the feedback de
 
 The replay requires strictly increasing source timestamps and finite numeric inputs. Its stricter preparation is isolated from the existing CSV helpers. The eight block MAEs use consecutive `numpy.array_split` partitions within a run. They describe temporal stability on one path. There are no independent seed replicates or known drift times here, so the replay omits paired seed intervals, recovery times and false-alarm labels.
 
+### Reading short replays
+
+The CSV reports `n` scored predictions and `n_intervals` finite prediction intervals in the scoring window. Adaptive conformal inference needs 30 revealed scores before it can produce a finite interval. With a short warm-up or delayed feedback, only part of the scoring window may qualify. When `n_intervals` is zero, `coverage`, `interval_width` and `interval_score` are empty CSV fields. MAE and RMSE still use all `n` predictions.
+
 ## Measured MAE
 
 Lower is better. Compare entries within each column. Bike units are rental counts and energy units are Wh. The headings give label delays in records.

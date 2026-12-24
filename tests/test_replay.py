@@ -51,19 +51,44 @@ def test_first_scored_prediction_does_not_use_the_arriving_label(tmp_path, delay
     assert np.all(clock.X[:, -48:].sum(axis=1) == 1)
 
 
-def test_energy_uses_only_sensor_channels(tmp_path):
+def _energy(tmp_path, rows=130):
     path = tmp_path / "energy.csv"
     with path.open("w", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(["date", *SENSORS, "lights", "T_out", "Appliances"])
-        for i in range(130):
+        for i in range(rows):
             stamp = datetime(2020, 1, 1) + timedelta(minutes=10 * i)
             writer.writerow([stamp, *([i % 5] * 18), "unused", "unused", i])
+    return path
+
+
+def test_energy_uses_only_sensor_channels(tmp_path):
+    path = _energy(tmp_path)
     _, x, _ = read_series("energy", path)
     assert x.shape == (130, 18)
     rows = list(replay("energy", path, 50, ["last"]))
     assert [r["mae"] for r in rows] == [1.0, 7.0]
+    assert all(r["n_intervals"] == r["n"] for r in rows)
     assert all(r["n"] == 68 and r["cadence_breaks"] == 0 for r in rows)
+
+
+@pytest.mark.parametrize("size,counts", [(28, (0, 0)), (43, (1, 0)), (49, (7, 1))])
+def test_short_replay_keeps_point_scores_during_interval_calibration(tmp_path, size, counts):
+    out = tmp_path / "scores.csv"
+    main(["energy", "--csv", str(_energy(tmp_path, size)), "--out", str(out),
+          "--warmup", "8", "--methods", "last"])
+    with out.open(newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [int(r["delay"]) for r in rows] == [0, 6]
+    for row, count in zip(rows, counts):
+        assert int(row["n"]) == size - 12 - 8
+        assert float(row["mae"]) == float(row["rmse"]) == int(row["delay"]) + 1
+        assert int(row["n_intervals"]) == count
+        for key in ("coverage", "interval_width", "interval_score"):
+            if count:
+                assert np.isfinite(float(row[key]))
+            else:
+                assert row[key] == ""
 
 
 @pytest.mark.parametrize("bad", ["timestamp", "nan", "short"])
