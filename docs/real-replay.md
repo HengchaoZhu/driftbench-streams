@@ -29,6 +29,13 @@ The replay requires strictly increasing source timestamps and finite numeric inp
 
 The CSV reports `n` scored predictions and `n_intervals` finite prediction intervals in the scoring window. Adaptive conformal inference needs 30 revealed scores before it can produce a finite interval. With a short warm-up or delayed feedback, only part of the scoring window may qualify. When `n_intervals` is zero, `coverage`, `interval_width` and `interval_score` are empty CSV fields. MAE and RMSE still use all `n` predictions.
 
+### Checking delayed feedback
+
+The CSV includes [four paired B3 diagnostics](../BENCHMARK.md#compare-delayed-predictions-for-b3).
+For example, with 72 scored predictions and delay 24, only 48 of those
+predictions have reached the detector. Use `b3_n_revealed` as the denominator
+for `b3_n_changed`. Methods without B3 leave all four cells blank.
+
 ## Measured MAE
 
 Lower is better. Compare entries within each column. Bike units are rental counts and energy units are Wh. The headings give label delays in records.

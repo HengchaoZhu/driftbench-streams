@@ -185,6 +185,7 @@ class DriftRefit(AdaptiveModel):
         self.keep_after_alarm = keep_after_alarm
         self.alarms: list[int] = []
         self.loss_tail: deque = deque(maxlen=200)
+        self.prediction_at_reveal: float | None = None
 
     @property
     def n_refits(self):
@@ -198,7 +199,9 @@ class DriftRefit(AdaptiveModel):
         return self.base.predict(x)
 
     def _observe(self, x, y):
-        r2 = float((y - self.base.predict(x)) ** 2)
+        # Keep the precise value used by the detector, before seeing y or refitting.
+        self.prediction_at_reveal = self.base.predict(x)
+        r2 = float((y - self.prediction_at_reveal) ** 2)
         self.loss_tail.append(r2)
         alarm = self.detector.update(r2)
         self.base.observe(x, y)
