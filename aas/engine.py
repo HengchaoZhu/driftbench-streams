@@ -6,6 +6,7 @@ Nothing with index > t - delay is ever passed to a model, conformal object or co
 from __future__ import annotations
 
 import time
+from collections import deque
 from dataclasses import dataclass
 
 import numpy as np
@@ -44,6 +45,21 @@ def _drift_candidate(model: AdaptiveModel) -> tuple[DriftRefit | None, int | Non
 
 
 def run_stream(stream: Stream, model: AdaptiveModel, aci: ACI | None = None, verbose: bool = False) -> RunLog:
+    """Evaluate a separate stream while retaining the model's learned state."""
+    if not isinstance(model, HedgeEnsemble):
+        return _run_stream(stream, model, aci, verbose)
+
+    # Hedge pairs labels by FIFO order. Neither a previous prediction nor this
+    # run's unrevealed tail has a matching label in another stream.
+    caller_pending = model.pending
+    model.pending = deque()
+    try:
+        return _run_stream(stream, model, aci, verbose)
+    finally:
+        model.pending = caller_pending
+
+
+def _run_stream(stream: Stream, model: AdaptiveModel, aci: ACI | None, verbose: bool) -> RunLog:
     T, delay = stream.T, stream.delay
     drift, member_index = _drift_candidate(model)
     pairs = np.empty((max(T - delay, 0), 2)) if drift is not None else None

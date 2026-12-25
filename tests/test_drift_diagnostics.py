@@ -51,6 +51,52 @@ def test_delayed_b3_uses_its_own_forecast_and_pre_update_refit(wrapper):
     assert scores["preq_mse"] == pytest.approx(np.mean((log.yhat[start:] - stream.y[start:]) ** 2))
 
 
+@pytest.mark.parametrize("next_delay", [0, 3])
+def test_reused_hedge_pairs_only_predictions_from_the_current_stream(next_delay):
+    def ensemble():
+        return HedgeEnsemble({"online_rls": OnlineRLS(4), "drift_refit": _drift()})
+
+    model, reference = ensemble(), ensemble()
+    first = make_stream("S1", d=4, T=100, delay=7, warmup=30, seed=8)
+    second = make_stream("S0", d=4, T=90, delay=next_delay, warmup=30, seed=9)
+    for stream in (first, second):
+        log = run_stream(stream, model)
+        # Preserve the fitted members and weights, but pair forecasts by index within each run.
+        issued = []
+        for t, x in enumerate(stream.X):
+            issued.append(reference.member_predictions(x))
+            s = t - stream.delay
+            if s >= 0:
+                reference.update_weights((issued[s] - stream.y[s]) ** 2)
+                for member in reference.members.values():
+                    member.observe(stream.X[s], stream.y[s])
+        n = stream.T - stream.delay
+        np.testing.assert_allclose(log.b3_predictions[:, 0], np.array(issued)[:n, 1])
+        np.testing.assert_allclose(model.weight_history, reference.weight_history)
+    if next_delay == 0:
+        assert summarize(log, second.warmup, [])["b3_n_changed"] == 0
+
+
+@pytest.mark.parametrize("interrupt", [False, True])
+def test_run_preserves_pending_hedge_predictions_from_direct_calls(monkeypatch, interrupt):
+    stream = make_stream("S0", d=4, T=90, delay=3, warmup=30, seed=9)
+    model = HedgeEnsemble({"online_rls": OnlineRLS(4)})
+    model.predict(np.ones(4))
+    pending = model.pending
+    original = pending[0]
+    if interrupt:
+        def fail(losses):
+            raise RuntimeError("interrupted update")
+
+        monkeypatch.setattr(model, "update_weights", fail)
+        with pytest.raises(RuntimeError, match="interrupted update"):
+            run_stream(stream, model)
+    else:
+        run_stream(stream, model)
+    assert model.pending is pending
+    assert len(pending) == 1 and pending[0] is original
+
+
 def test_instant_feedback_and_models_without_b3():
     stream = make_stream("S0", d=4, T=140, delay=0, warmup=40)
     scores, _ = run_one("B3_drift_refit", stream, {"test_start": 60}, seed=0)

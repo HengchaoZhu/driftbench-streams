@@ -41,6 +41,12 @@ paired metrics. With zero eligible pairs the counts are zero and both errors
 are unavailable. The main `preq_mse` still scores the system output over the
 entire evaluation period, including the delayed tail.
 
+Each `run_stream` call pairs Hedge predictions with labels from that run only.
+Reusing the ensemble retains its fitted members and weights. Predictions still
+awaiting labels at the end of a run are discarded. Predictions queued by direct
+`predict` calls outside the run remain available to `observe`. To carry delayed
+labels across a boundary, pass the continuous sequence in one call.
+
 ## Read recovery time
 
 For each change point in the evaluation period, compare the model's rolling
