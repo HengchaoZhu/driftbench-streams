@@ -17,6 +17,7 @@ Use B0 for the frozen reference, B1 for a rolling fit, B2 for recursive least sq
 | --- | --- | --- |
 | tiny | 1 seed, 2 scenarios, 2 delays | Installation check |
 | smoke | 3 seeds, 6 scenarios, no delay | Development and debugging |
+| retention | 20 seeds, 6 scenarios, 2 dimensions, 2 delays, 3 methods | Compare alarm responses on 1,440 synthetic runs |
 | full | 30 seeds, 6 scenarios, 3 dimensions, 3 delays, 10 methods | 16,200 individual runs without external models |
 
 Keep the scenario, dimension, delay and seed paired. Check missing cells before comparing means. The smoke and full grids use different controller starting models. Keep results from each grid in a separate directory. Preserve the effective configuration and environment versions locally. No historical results are bundled.
@@ -46,6 +47,36 @@ Reusing the ensemble retains its fitted members and weights. Predictions still
 awaiting labels at the end of a run are discarded. Predictions queued by direct
 `predict` calls outside the run remain available to `observe`. To carry delayed
 labels across a boundary, pass the continuous sequence in one call.
+
+## Separate alarm refits from window truncation
+
+Run the exploratory grid on seeds 20–39. The full benchmark and its reference
+pool are unchanged.
+
+```sh
+python -m aas.experiments run --config configs/retention.yaml --out results/retention --no-plots --workers 4
+```
+
+All three methods refit after every 50 newly revealed labels and use a rolling
+buffer of up to 500. An alarm refit restarts the periodic schedule.
+
+| Method | Response to a confirmed loss increase |
+| --- | --- |
+| `B1_rolling` | No detector. Refit on the periodic schedule only. |
+| `B3_drift_refit` | Keep the last 50 revealed labels and refit. This is the default B3. |
+| `B3_keep500` | Refit on the entire current buffer. The Python equivalent is `DriftRefit(keep_after_alarm=None)`. |
+
+Compare the two B3 rows to measure the effect of truncation. Compare
+`B3_keep500` with B1 to measure the effect of alarm-driven refit timing.
+The first alarm sees the same B3 history in each pair. Later alarms can
+diverge as the fitted models change. The report pairs seeds within each
+scenario, dimension and delay. Its confidence intervals are per comparison.
+
+Check `b3_n_alarms` in `results.csv` before interpreting a tie. It counts
+confirmed B3 alarms in this run, including warm-up and times when B3 is
+inactive. It excludes earlier runs on a reused model. Methods without B3
+leave this field blank. With no B3 alarm, both B3 policies follow B1's
+periodic schedule in this grid.
 
 ## Read recovery time
 

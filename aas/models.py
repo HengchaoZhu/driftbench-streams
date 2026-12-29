@@ -172,13 +172,13 @@ class OnlineRLS(AdaptiveModel):
 
 
 class DriftRefit(AdaptiveModel):
-    """B3: rolling linear model + drift detector on squared residuals; on alarm, keep only recent samples and refit."""
+    """B3 refits on a loss increase. Set keep_after_alarm=None to retain the current rolling buffer."""
 
     name = "drift_refit"
     tunable_window = True
 
-    def __init__(self, window: int = 500, refit_every: int = 50, detector: str = "adwin", keep_after_alarm: int = 50,
-                 kind: str = "lasso", alpha: float = 0.05, **det_kw):
+    def __init__(self, window: int = 500, refit_every: int = 50, detector: str = "adwin",
+                 keep_after_alarm: int | None = 50, kind: str = "lasso", alpha: float = 0.05, **det_kw):
         super().__init__()
         self.base = RollingLinear(window=window, refit_every=refit_every, kind=kind, alpha=alpha)
         self.detector = make_detector(detector, **det_kw)
@@ -207,7 +207,8 @@ class DriftRefit(AdaptiveModel):
         self.base.observe(x, y)
         if alarm and self._loss_increased():
             self.alarms.append(self.n_seen)
-            self.base.truncate(self.keep_after_alarm)
+            if self.keep_after_alarm is not None:
+                self.base.truncate(self.keep_after_alarm)
             self.base.refit()
 
     def _loss_increased(self) -> bool:

@@ -5,7 +5,7 @@ import pytest
 from aas.control import ActionValidator, ControlledModel, KeepController, ValidatorConfig
 from aas.data.synthetic import make_stream
 from aas.engine import run_stream
-from aas.experiments import run_one
+from aas.experiments import BASELINE_POOL, build_method, run_one
 from aas.metrics import summarize
 from aas.models import DriftRefit, HedgeEnsemble, OnlineRLS
 
@@ -42,6 +42,7 @@ def test_delayed_b3_uses_its_own_forecast_and_pre_update_refit(wrapper):
 
     start = 56  # later than warm-up, as in a held-out test period
     scores = summarize(log, start, stream.change_points)
+    assert scores["b3_n_alarms"] == len(pool["drift_refit"].alarms)
     sent, recomputed = np.array(pairs[start:]).T
     targets = stream.y[start:len(pairs)]
     assert scores["b3_n_revealed"] == len(targets)
@@ -49,6 +50,48 @@ def test_delayed_b3_uses_its_own_forecast_and_pre_update_refit(wrapper):
     assert scores["b3_emitted_mse"] == pytest.approx(np.mean((sent - targets) ** 2))
     assert scores["b3_recomputed_mse"] == pytest.approx(np.mean((recomputed - targets) ** 2))
     assert scores["preq_mse"] == pytest.approx(np.mean((log.yhat[start:] - stream.y[start:]) ** 2))
+
+
+@pytest.mark.parametrize("delay", [0, 7])
+@pytest.mark.parametrize("method,retained", [("B3_drift_refit", 50), ("B3_keep500", 500)])
+def test_alarm_refits_only_on_retained_revealed_labels(monkeypatch, delay, method, retained):
+    # At label 525, exactly 25 targets in either buffer are one. An intercept-only
+    # fit makes the next forecast reveal exactly how many labels were retained.
+    stream = make_stream("S0", d=4, T=526 + delay, delay=delay, warmup=300)
+    stream.X.fill(0)
+    stream.y[:500] = 0
+    stream.y[500:526] = 1
+    stream.y[526:] = 1000  # unrevealed
+    model = build_method(method, stream, {"linear_kind": "ridge"}, seed=0)
+    assert model.base.kind == "ridge"
+    assert "B3_keep500" not in BASELINE_POOL
+    monkeypatch.setattr(model.detector, "update", lambda loss: model.n_seen == 525)
+    log = run_stream(stream, model)
+    assert log.extra["alarms"] == [525]
+    assert log.n_refits == 11  # ten periodic fits and one alarm
+    assert log.yhat[-2] == 0
+    assert log.yhat[-1] == pytest.approx(25 / retained)
+    assert summarize(log, stream.warmup, [])["b3_n_alarms"] == 1
+    second = run_stream(stream, model)
+    counts = summarize(second, stream.warmup, [])
+    assert second.extra["alarms"] == []
+    assert counts["b3_n_alarms"] == counts["false_alarms"] == 0
+    assert model.alarms == [525]  # the model still has its full history
+
+
+def test_full_retention_follows_a_retuned_window_and_restarts_the_alarm_clock(monkeypatch):
+    model = DriftRefit(kind="ridge", keep_after_alarm=None)
+    monkeypatch.setattr(model.detector, "update", lambda loss: model.n_seen == 725)
+    run_stream(make_stream("S0", d=4, T=100, warmup=30), model)
+    assert model.retune(600)
+    stream = make_stream("S0", d=4, T=626, warmup=300)
+    stream.X.fill(0)
+    stream.y[:600] = 0
+    stream.y[600:] = 1
+    log = run_stream(stream, model)
+    assert model.alarms == [725]
+    assert log.extra["alarms"] == [625]
+    assert log.yhat[-1] == pytest.approx(25 / 600)
 
 
 @pytest.mark.parametrize("next_delay", [0, 3])

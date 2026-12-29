@@ -83,6 +83,8 @@ def summarize(log: RunLog, t0: int, change_points: list[int], alarm_tolerance: i
             out["rolling_coverage_min"] = float(np.nanmin(rc))
             out["rolling_coverage_max"] = float(np.nanmax(rc))
     ex = log.extra
+    if "b3_n_alarms" in ex:
+        out["b3_n_alarms"] = ex["b3_n_alarms"]
     out["switches"] = ex.get("switches", 0)
     out["actions"] = ex.get("actions", 0)
     out["invalid_actions"] = ex.get("invalid_actions", 0)

@@ -34,7 +34,9 @@ The CSV reports `n` scored predictions and `n_intervals` finite prediction inter
 The CSV includes [four paired B3 diagnostics](../BENCHMARK.md#compare-delayed-predictions-for-b3).
 For example, with 72 scored predictions and delay 24, only 48 of those
 predictions have reached the detector. Use `b3_n_revealed` as the denominator
-for `b3_n_changed`. Methods without B3 leave all four cells blank.
+for `b3_n_changed`. A separate [alarm count](../BENCHMARK.md#separate-alarm-refits-from-window-truncation),
+`b3_n_alarms`, covers the full run including warm-up. Methods without B3
+leave all five cells blank.
 
 ## Measured MAE
 

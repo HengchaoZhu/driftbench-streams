@@ -129,13 +129,16 @@ def test_csv_pairs_only_revealed_b3_predictions_even_when_first_method_has_no_b3
     for row in rows:
         assert row["n"] == "12"
         if row["method"] == "last":
-            assert all(row[k] == "" for k in ("b3_n_revealed", "b3_n_changed", "b3_emitted_mse", "b3_recomputed_mse"))
+            assert all(row[k] == "" for k in ("b3_n_alarms", "b3_n_revealed", "b3_n_changed",
+                                              "b3_emitted_mse", "b3_recomputed_mse"))
         elif int(row["delay"]) == 24:
             assert row["b3_n_revealed"] == row["b3_n_changed"] == "0"
             assert row["b3_emitted_mse"] == row["b3_recomputed_mse"] == ""
         else:
             assert row["b3_n_revealed"] == "12" and row["b3_n_changed"] == "0"
             assert float(row["b3_emitted_mse"]) == float(row["b3_recomputed_mse"])
+        if row["method"] != "last":
+            assert row["b3_n_alarms"] == "0"  # fewer than 100 observations for the loss check
 
 
 def test_fallback_changes_output_only_when_the_budget_runs_out():

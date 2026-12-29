@@ -1,0 +1,15 @@
+# Exploratory pairs. Keep the full grid's confirmatory seeds separate.
+T: 6000
+warmup: 500
+scenarios: [S0, S1, S2, S3, S4, S5]
+dims: [20, 100]
+delays: [0, 50]
+seed_start: 20
+seeds: 20
+methods: [B1_rolling, B3_drift_refit, B3_keep500]
+linear_kind: lasso
+reference_method: B3_drift_refit
+contrasts:
+  - [B3_keep500, B1_rolling, preq_mse]
+  - [B3_keep500, B3_drift_refit, mae]
+  - [B3_keep500, B1_rolling, mae]

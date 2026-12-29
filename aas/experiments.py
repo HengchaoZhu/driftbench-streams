@@ -38,6 +38,7 @@ METHODS = {
     "B1_rolling": "Rolling-window LASSO",
     "B2_rls": "Online RLS with forgetting",
     "B3_drift_refit": "ADWIN-triggered refit",
+    "B3_keep500": "ADWIN-triggered refit with the entire 500-label rolling buffer",
     "B4_hedge": "Hedge / fixed-share over the candidate library",
     "B5_rule": "Rule-based controller (G1: guardrails on)",
     "A1_llm": "LLM controller with guardrails (G3)",
@@ -63,8 +64,9 @@ def build_method(name: str, stream: Stream, cfg: dict, seed: int, out_dir: Path 
         return RollingLinear(window=500, refit_every=50, kind=kind, alpha=0.05)
     if name == "B2_rls":
         return OnlineRLS(d=d)
-    if name == "B3_drift_refit":
-        return DriftRefit(window=500, refit_every=50, kind=kind, alpha=0.05)
+    if name in ("B3_drift_refit", "B3_keep500"):
+        keep = 50 if name == "B3_drift_refit" else None
+        return DriftRefit(window=500, refit_every=50, keep_after_alarm=keep, kind=kind, alpha=0.05)
     if name == "B4_hedge":
         return HedgeEnsemble(build_library(d, warmup, kind), eta=0.1, share=0.01)
     vcfg = ValidatorConfig(**cfg.get("validator", {}))

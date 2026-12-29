@@ -62,6 +62,8 @@ def run_stream(stream: Stream, model: AdaptiveModel, aci: ACI | None = None, ver
 def _run_stream(stream: Stream, model: AdaptiveModel, aci: ACI | None, verbose: bool) -> RunLog:
     T, delay = stream.T, stream.delay
     drift, member_index = _drift_candidate(model)
+    initial_alarms = len(drift.alarms) if drift is not None else 0
+    initial_seen = drift.n_seen if drift is not None else 0
     pairs = np.empty((max(T - delay, 0), 2)) if drift is not None else None
     yhat = np.full(T, np.nan)
     lo = np.full(T, -np.inf)
@@ -113,8 +115,13 @@ def _run_stream(stream: Stream, model: AdaptiveModel, aci: ACI | None, verbose: 
             "llm_cached_tokens": getattr(model.controller, "n_cached_tokens", 0), "llm_errors": getattr(model.controller, "n_errors", 0),
             "llm_refusals": getattr(model.controller, "n_refusals", 0),
         }
+    elif isinstance(model, DriftRefit):
+        # Alarm times use the count of revealed labels within this run.
+        extra = {"alarms": [n - initial_seen for n in model.alarms[initial_alarms:]]}
     elif hasattr(model, "alarms"):
         extra = {"alarms": list(model.alarms)}
+    if drift is not None:
+        extra["b3_n_alarms"] = len(drift.alarms) - initial_alarms
     extra["cpu_time"] = cpu  # this thread's CPU seconds: unlike wall_time it excludes waiting for an API or a lock
     return RunLog(t=np.arange(T), y=stream.y.copy(), yhat=yhat, lo=lo, hi=hi, regime=stream.regime.copy(),
                   wall_time=wall, n_refits=model.n_refits, extra=extra, b3_predictions=pairs)
