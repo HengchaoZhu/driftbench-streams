@@ -26,7 +26,7 @@ class RunLog:
     hi: np.ndarray
     regime: np.ndarray
     wall_time: float
-    n_refits: int
+    n_refits: int  # Fits during this run, including warm-up and shadow members.
     extra: dict
     # Row s holds B3's prediction at issue and its pre-update prediction when y_s arrived.
     b3_predictions: np.ndarray | None = None
@@ -61,6 +61,7 @@ def run_stream(stream: Stream, model: AdaptiveModel, aci: ACI | None = None, ver
 
 def _run_stream(stream: Stream, model: AdaptiveModel, aci: ACI | None, verbose: bool) -> RunLog:
     T, delay = stream.T, stream.delay
+    initial_refits = model.n_refits
     drift, member_index = _drift_candidate(model)
     initial_alarms = len(drift.alarms) if drift is not None else 0
     initial_seen = drift.n_seen if drift is not None else 0
@@ -124,4 +125,4 @@ def _run_stream(stream: Stream, model: AdaptiveModel, aci: ACI | None, verbose: 
         extra["b3_n_alarms"] = len(drift.alarms) - initial_alarms
     extra["cpu_time"] = cpu  # this thread's CPU seconds: unlike wall_time it excludes waiting for an API or a lock
     return RunLog(t=np.arange(T), y=stream.y.copy(), yhat=yhat, lo=lo, hi=hi, regime=stream.regime.copy(),
-                  wall_time=wall, n_refits=model.n_refits, extra=extra, b3_predictions=pairs)
+                  wall_time=wall, n_refits=model.n_refits - initial_refits, extra=extra, b3_predictions=pairs)

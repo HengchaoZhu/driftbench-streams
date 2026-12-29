@@ -76,7 +76,23 @@ def test_alarm_refits_only_on_retained_revealed_labels(monkeypatch, delay, metho
     counts = summarize(second, stream.warmup, [])
     assert second.extra["alarms"] == []
     assert counts["b3_n_alarms"] == counts["false_alarms"] == 0
+    assert counts["n_refits"] == 10  # only periodic fits in the second run
+    assert model.n_refits == log.n_refits + second.n_refits == 21
     assert model.alarms == [525]  # the model still has its full history
+
+
+@pytest.mark.parametrize("wrapper", ["hedge", "shadow"])
+def test_reused_ensemble_reports_no_refits_without_feedback(wrapper):
+    pool = {"online_rls": OnlineRLS(4), "drift_refit": _drift()}
+    if wrapper == "hedge":
+        model = HedgeEnsemble(pool)
+    else:
+        model = ControlledModel(pool, KeepController(), ActionValidator(ValidatorConfig()), initial="online_rls")
+    first = run_stream(make_stream("S0", d=4, T=50, warmup=30), model)
+    assert first.n_refits == model.n_refits > 0
+    second = run_stream(make_stream("S0", d=4, T=50, delay=50, warmup=30), model)
+    assert second.n_refits == 0
+    assert model.n_refits == first.n_refits
 
 
 def test_full_retention_follows_a_retuned_window_and_restarts_the_alarm_clock(monkeypatch):
