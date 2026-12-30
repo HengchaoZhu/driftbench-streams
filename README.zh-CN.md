@@ -32,6 +32,14 @@ python -m aas.experiments run --config configs/tiny.yaml --out results/tiny --no
 python -m aas.experiments run --config configs/light.yaml --out results/light --no-plots
 ```
 
+## 简单均值基准
+
+[`mean50`](docs/real-replay.md#rolling-mean-baseline) 只取最近 50 个已到达标签的算术平均值。标签不足 50 个时使用已有标签，首个标签到达前预测零。离线回放可用 `--methods mean50 B1_rolling B2_rls B4_light` 进行同一时间段的对照。用下面的命令在合成数据上比较稳定、突变和非线性场景。
+
+```sh
+python -m aas.experiments run --config configs/mean.yaml --out results/mean --no-plots
+```
+
 ## 工作流程
 
 ![Runtime data flow](docs/architecture.svg)

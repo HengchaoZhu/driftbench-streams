@@ -218,7 +218,7 @@ def main(argv=None):
     parser.add_argument("--warmup", type=int, default=1000)
     parser.add_argument("--calibration-rows", type=int, default=0,
                         help="Reserve a historical prefix to scale features and targets before warm-up")
-    parser.add_argument("--methods", nargs="+", choices=METHODS + ("B1_clock", "B4_light"))
+    parser.add_argument("--methods", nargs="+", choices=METHODS + ("B1_clock", "B4_light", "mean50"))
     args = parser.parse_args(argv)
     if args.csv.resolve() == args.out.resolve():
         parser.error("Choose an output file distinct from the input CSV")

@@ -27,13 +27,15 @@ from aas.data.synthetic import Stream, make_stream
 from aas.engine import RunLog, run_stream
 from aas.llm import PROMPT_HASH, BatchBroker, LLMController, make_adapter
 from aas.metrics import summarize
-from aas.models import DriftRefit, FrozenLinear, HedgeEnsemble, OnlineRLS, RollingLinear, build_library, linear_members
+from aas.models import (DriftRefit, FrozenLinear, HedgeEnsemble, OnlineRLS, RollingLinear,
+                        RollingMean, build_library, linear_members)
 
 # Pre-registered reference pool for paired comparisons: the non-controlled baselines only.
 # B5 is evaluated against this pool.
 BASELINE_POOL = ["B0_frozen", "B1_rolling", "B2_rls", "B3_drift_refit", "B4_hedge"]
 
 METHODS = {
+    "mean50": "Mean of the last 50 revealed labels",
     "B0_frozen": "Frozen ridge fitted on warmup",
     "B1_rolling": "Rolling-window LASSO",
     "B2_rls": "Online RLS with forgetting",
@@ -57,6 +59,8 @@ LLM_METHODS = ("A1_llm", "A1_llm_noguard")
 def build_method(name: str, stream: Stream, cfg: dict, seed: int, out_dir: Path | None = None, adapter=None):
     d, warmup = stream.d, stream.warmup
     kind = cfg.get("linear_kind", "lasso")
+    if name == "mean50":
+        return RollingMean(window=50)
     if name == "B0_frozen":
         # fit once on the labels revealed during the warm-up period [0, warmup): under label delay these are
         # the first warmup - delay labels, so the model is fitted before the evaluation window starts

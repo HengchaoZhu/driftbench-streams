@@ -48,6 +48,28 @@ before scoring. MSE is therefore in squared source units. The threshold for
 counting changed B3 predictions is also applied in source units. Omitting
 the flag or using zero preserves the original grid, scaling and CSV schema.
 
+## Rolling mean baseline
+
+Select `mean50` to check how much the features and model updates add over a
+simple forecast. It predicts the arithmetic mean of the last 50 revealed
+labels. Before 50 labels are available it uses all revealed labels, returning
+zero for an empty history. Warm-up observations enter the window as their
+labels arrive. The history starts empty after any calibration gap.
+
+At prediction step `t` with delay `d`, the newest available label has index
+`t - d - 1`. Even at delay zero the label at step `t` enters the window only
+after that prediction. For a series increasing by one per step, a full
+window therefore gives an absolute error of `d + 25.5`.
+
+```sh
+python -m aas.replay energy --csv data/energydata_complete.csv --out results/mean-energy.csv --methods mean50 B1_rolling B2_rls B4_light
+```
+
+The optional synthetic grid in [configs/mean.yaml](../configs/mean.yaml)
+uses `mean50` as its explicit reference. It includes paired comparisons of
+B2 with B1 and the lightweight ensemble. The default replay and the
+pre-registered reference pool are unchanged.
+
 ## Design
 
 At step t the model predicts, then observes the label at t minus the feedback delay. The last available target before prediction has index t minus delay minus one. The two target lags use offsets 1 and 24 (bike) or 1 and 6 (energy), both shifted by the delay. The replay removes a common prefix of 48 or 12 observations before scaling on the first 1,000 retained rows. It scores all later predictions against the historical targets, including the last predictions whose labels have yet to reach the model.

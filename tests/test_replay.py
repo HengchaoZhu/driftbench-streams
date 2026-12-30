@@ -72,6 +72,23 @@ def test_energy_uses_only_sensor_channels(tmp_path):
     assert all(r["n"] == 68 and r["cadence_breaks"] == 0 for r in rows)
 
 
+@pytest.mark.parametrize("calibration", [0, 32])
+def test_mean50_scores_in_source_units_after_label_delay(tmp_path, calibration):
+    out = tmp_path / "scores.csv"
+    main(["energy", "--csv", str(_energy(tmp_path, 200)), "--out", str(out), "--warmup", "60",
+          "--calibration-rows", str(calibration), "--methods", "mean50"])
+    with out.open(newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    assert [int(r["delay"]) for r in rows] == [0, 6]
+    for r in rows:
+        # The fixture increases by one per step. The available ages are delay+1 to delay+50.
+        gap = 25.5 + int(r["delay"])
+        assert r["method"] == "mean50"
+        assert float(r["mae"]) == pytest.approx(gap)
+        assert float(r["preq_mse"]) == pytest.approx(gap ** 2)
+        assert int(r["n_refits"]) == 0 and r["b3_n_alarms"] == ""
+
+
 @pytest.mark.parametrize("dataset,period", [("bike", 24), ("energy", 6)])
 def test_calibrated_replay_has_aligned_rows_and_original_units(tmp_path, dataset, period):
     source = (_bike if dataset == "bike" else _energy)(tmp_path, 220)
