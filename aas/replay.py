@@ -97,14 +97,12 @@ def evaluate(stream, method):
         model = LastRevealed()
     elif method == "tree":
         model = TreeModel()
-    elif method == "B3_keep500":
-        model = DriftRefit(keep_after_alarm=500)
     elif method == "B3_ridge":
         model = DriftRefit(kind="ridge")
     elif method in ("B5_fallback", "B5_keep500", "B5_both"):
         library = build_library(stream.d, stream.warmup)
         if method in ("B5_keep500", "B5_both"):
-            library["drift_refit"] = DriftRefit(keep_after_alarm=500)
+            library["drift_refit"] = build_method("B3_keep500", stream, {}, seed=0)
         model_type = ControlledModel if method == "B5_keep500" else BudgetFallback
         model = model_type(library, RuleController(), ActionValidator(ValidatorConfig()), initial="drift_refit")
     else:
@@ -135,6 +133,9 @@ def score(stream, method, log):
         m.update(coverage=None, interval_width=None, interval_score=None)
     stats = {k: m[k] for k in ("mae", "rmse", "preq_mse", "coverage", "interval_width",
                                 "interval_score", "n_refits", "actions", "switches", "cpu_time")}
+    # A fixed schema also covers runs where the first method has no drift candidate.
+    for key in ("b3_n_alarms", "b3_n_revealed", "b3_n_changed", "b3_emitted_mse", "b3_recomputed_mse"):
+        stats[key] = m.get(key)
     hist = log.extra.get("history", [])
     executed = [h for h in hist if h["executed"] != "keep"]
     exhausted = log.extra.get("remaining_budget") == 0 and bool(executed)
