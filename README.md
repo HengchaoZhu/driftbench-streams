@@ -33,6 +33,10 @@ python -m aas.experiments run --config configs/smoke.yaml --scenarios S1 --delay
 
 All bundled configs run without API credentials. The A1 rows in the tiny and smoke grids use a mock controller. The optional external adapter requires a separate installation and explicit configuration. See [data handling](SECURITY.md) before enabling it.
 
+## Replay public observations
+
+The [UCI replay guide and measurements](docs/real-replay.md) compare 62 runs on bike rentals and appliance energy use. Run the offline benchmark on your own copy of either CSV. All methods and label delays within a dataset share the same scoring timestamps.
+
 ## Where to start reading
 
 - `aas/data/synthetic.py` creates the streams. `aas/engine.py` controls when labels become visible.
