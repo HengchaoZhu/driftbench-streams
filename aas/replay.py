@@ -15,10 +15,12 @@ from threadpoolctl import threadpool_limits
 from aas.conformal import ACI
 from aas.control import ActionValidator, ControlledModel, RuleController, ValidatorConfig
 from aas.data.real import BIKE_FEATURES, _assemble, _finish
+from aas.data.synthetic import Stream
 from aas.engine import run_stream
 from aas.experiments import build_method
 from aas.metrics import summarize
 from aas.models import AdaptiveModel, DriftRefit, TreeModel, build_library
+from aas.scaling import HistoryScale
 
 # Use local sensors only. Exclude interpolated weather, lights and random columns.
 SENSORS = [col for i in range(1, 10) for col in (f"T{i}", f"RH_{i}")]
@@ -82,14 +84,30 @@ def read_series(dataset, path):
     return times, data[:, :-1], data[:, -1]
 
 
-def aligned_stream(dataset, features, y, delay, warmup):
-    """Drop the same prefix before scaling, even when labels are immediate."""
+def aligned_stream(dataset, features, y, delay, warmup, *, calibration_rows=0):
+    """Align both delays. Keep raw targets so evaluate can report input units."""
     period = PERIOD[dataset]
+    if calibration_rows != 0 and calibration_rows < 2:
+        raise ValueError("Use zero or at least two calibration rows")
     if delay not in (0, period) or warmup <= period or len(y) < 2 * period + warmup + 8:
         raise ValueError("Invalid delay or insufficient rows for warm-up and eight evaluation blocks")
     x, target = _assemble(features, y, [1, period], delay)
     start = 2 * period  # largest delay plus largest lag
-    return _finish(x[start:], target[start:], dataset, delay, warmup)
+    if not calibration_rows:
+        return _finish(x[start:], target[start:], dataset, delay, warmup)
+
+    # At the first warm-up prediction even the slowest feedback stream must
+    # have received the last calibration label. Skip the same gap at delay zero.
+    stop = start + calibration_rows
+    first = stop + period
+    if len(target) < first + warmup + 8:
+        raise ValueError("Insufficient rows for calibration, feedback gap, warm-up and eight evaluation blocks")
+    scale = HistoryScale.fit(x[start:stop], target[start:stop])
+    X = scale.transform_features(x[first:])
+    return Stream(X=X, y=target[first:], name=dataset, delay=delay, warmup=warmup,
+                  regime=np.zeros(len(X), dtype=int), change_points=[],
+                  meta={"n": len(X), "d": X.shape[1], "calibration_rows": calibration_rows,
+                        "target_scale": scale.target_scale})
 
 
 def evaluate(stream, method):
@@ -111,9 +129,20 @@ def evaluate(stream, method):
             cfg["validator"] = {"update_budget": 200}
             method = "B5_rule"
         model = build_method(method, stream, cfg, seed=0)
+    scale = stream.meta.get("target_scale", 1.0)
+    training = replace(stream, y=stream.y / scale) if scale != 1.0 else stream
     with threadpool_limits(limits=1), warnings.catch_warnings(record=True) as events:
         warnings.simplefilter("always", ConvergenceWarning)
-        log = run_stream(stream, model, ACI())
+        log = run_stream(training, model, ACI())
+    if scale != 1.0:
+        # Restore before scoring so intervals, paired B3 errors and block MAEs
+        # all use the same original units, including predictions awaiting labels.
+        log.y = stream.y.copy()
+        log.yhat *= scale
+        log.lo *= scale
+        log.hi *= scale
+        if log.b3_predictions is not None:
+            log.b3_predictions *= scale
     log.extra["convergence_warnings"] = sum(issubclass(e.category, ConvergenceWarning) for e in events)
     for event in events:
         if not issubclass(event.category, ConvergenceWarning):
@@ -156,7 +185,7 @@ def calendar_stream(stream, features):
     return replace(stream, X=np.column_stack([stream.X, np.eye(48)[codes.astype(int)]]))
 
 
-def replay(dataset, path, warmup=1000, methods=None):
+def replay(dataset, path, warmup=1000, methods=None, *, calibration_rows=0):
     if methods is None:
         methods = METHODS + (("B1_clock",) if dataset == "bike" else ())
     if len(set(methods)) != len(methods):
@@ -168,14 +197,16 @@ def replay(dataset, path, warmup=1000, methods=None):
     cadence = timedelta(minutes=60 if dataset == "bike" else 10)
     gaps = sum(b - a != cadence for a, b in zip(times, times[1:]))
     for delay in (0, period):
-        stream = aligned_stream(dataset, features, y, delay, warmup)
+        stream = aligned_stream(dataset, features, y, delay, warmup, calibration_rows=calibration_rows)
         for method in methods:
             if method == "B1_clock":
                 log = evaluate(calendar_stream(stream, features), "B1_rolling")
             else:
                 log = evaluate(stream, method)
             row = score(stream, method, log)
-            yield {**row, "first": times[2 * period + warmup].isoformat(),
+            if calibration_rows:
+                row["calibration_rows"] = calibration_rows
+            yield {**row, "first": times[len(times) - stream.T + warmup].isoformat(),
                    "last": times[-1].isoformat(), "cadence_breaks": gaps}
 
 
@@ -185,12 +216,15 @@ def main(argv=None):
     parser.add_argument("--csv", required=True, type=Path)
     parser.add_argument("--out", required=True, type=Path)
     parser.add_argument("--warmup", type=int, default=1000)
-    parser.add_argument("--methods", nargs="+", choices=METHODS + ("B1_clock",))
+    parser.add_argument("--calibration-rows", type=int, default=0,
+                        help="Reserve a historical prefix to scale features and targets before warm-up")
+    parser.add_argument("--methods", nargs="+", choices=METHODS + ("B1_clock", "B4_light"))
     args = parser.parse_args(argv)
     if args.csv.resolve() == args.out.resolve():
         parser.error("Choose an output file distinct from the input CSV")
     try:
-        rows = list(replay(args.dataset, args.csv, args.warmup, args.methods))
+        rows = list(replay(args.dataset, args.csv, args.warmup, args.methods,
+                           calibration_rows=args.calibration_rows))
     except (ValueError, TypeError, OSError) as exc:
         parser.error(str(exc))
     args.out.parent.mkdir(exist_ok=True, parents=True)

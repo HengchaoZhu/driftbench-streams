@@ -325,11 +325,18 @@ class HedgeEnsemble(AdaptiveModel):
         pass
 
 
-def build_library(d: int, warmup: int, kind: str = "lasso") -> dict[str, AdaptiveModel]:
-    """The candidate library shared by all controllers (and by the Hedge baseline)."""
+def linear_members(d: int, kind: str = "lasso") -> dict[str, AdaptiveModel]:
+    """Build fresh B1 and B2 members without allocating the drift or tree models."""
     return {
         "rolling_lasso": RollingLinear(window=500, refit_every=50, kind=kind, alpha=0.05),
         "online_rls": OnlineRLS(d=d),
+    }
+
+
+def build_library(d: int, warmup: int, kind: str = "lasso") -> dict[str, AdaptiveModel]:
+    """The candidate library shared by all controllers (and by the Hedge baseline)."""
+    return {
+        **linear_members(d, kind),
         "drift_refit": DriftRefit(window=500, refit_every=50, kind=kind, alpha=0.05),
         "tree_boost": TreeModel(window=500, refit_every=100),
     }

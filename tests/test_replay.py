@@ -72,6 +72,39 @@ def test_energy_uses_only_sensor_channels(tmp_path):
     assert all(r["n"] == 68 and r["cadence_breaks"] == 0 for r in rows)
 
 
+@pytest.mark.parametrize("dataset,period", [("bike", 24), ("energy", 6)])
+def test_calibrated_replay_has_aligned_rows_and_original_units(tmp_path, dataset, period):
+    source = (_bike if dataset == "bike" else _energy)(tmp_path, 220)
+    out = tmp_path / "out.csv"
+    main([dataset, "--csv", str(source), "--out", str(out), "--warmup", "60",
+          "--calibration-rows", "32", "--methods", "last", "B4_light"])
+    with out.open(newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    first = 3 * period + 32 + 60
+    times, _, _ = read_series(dataset, source)
+    assert len(rows) == 4
+    for r in rows:
+        assert r["first"] == times[first].isoformat() and r["last"] == times[-1].isoformat()
+        assert int(r["calibration_rows"]) == 32 and int(r["n"]) == len(times) - first
+        if r["method"] == "last":
+            assert float(r["mae"]) == pytest.approx(1 + int(r["delay"]))
+        else:
+            assert r["method"] == "B4_light" and r["b3_n_alarms"] == ""
+            assert np.isfinite(float(r["preq_mse"]))
+    original = list(replay(dataset, source, 60, ["last"]))
+    assert all("calibration_rows" not in r and r["n"] == 220 - 2 * period - 60 for r in original)
+
+
+@pytest.mark.parametrize("size", [-1, 1, 65])
+def test_bad_calibration_leaves_previous_output_intact(tmp_path, size):
+    out = tmp_path / "out.csv"
+    out.write_text("previous")
+    with pytest.raises(SystemExit):
+        main(["energy", "--csv", str(_energy(tmp_path)), "--out", str(out),
+              "--warmup", "40", "--calibration-rows", str(size), "--methods", "B4_light"])
+    assert out.read_text() == "previous"
+
+
 @pytest.mark.parametrize("size,counts", [(28, (0, 0)), (43, (1, 0)), (49, (7, 1))])
 def test_short_replay_keeps_point_scores_during_interval_calibration(tmp_path, size, counts):
     out = tmp_path / "scores.csv"
