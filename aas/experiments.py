@@ -27,7 +27,7 @@ from aas.data.synthetic import Stream, make_stream
 from aas.engine import RunLog, run_stream
 from aas.llm import PROMPT_HASH, BatchBroker, LLMController, make_adapter
 from aas.metrics import summarize
-from aas.models import DriftRefit, FrozenLinear, HedgeEnsemble, OnlineRLS, RollingLinear, build_library
+from aas.models import DriftRefit, FrozenLinear, HedgeEnsemble, OnlineRLS, RollingLinear, build_library, linear_members
 
 # Pre-registered reference pool for paired comparisons: the non-controlled baselines only.
 # B5 is evaluated against this pool.
@@ -39,6 +39,7 @@ METHODS = {
     "B2_rls": "Online RLS with forgetting",
     "B3_drift_refit": "ADWIN-triggered refit",
     "B3_keep500": "ADWIN-triggered refit with the entire 500-label rolling buffer",
+    "B4_light": "Hedge / fixed-share over B1 rolling regression and B2 online RLS",
     "B4_hedge": "Hedge / fixed-share over the candidate library",
     "B5_rule": "Rule-based controller (G1: guardrails on)",
     "A1_llm": "LLM controller with guardrails (G3)",
@@ -67,8 +68,9 @@ def build_method(name: str, stream: Stream, cfg: dict, seed: int, out_dir: Path 
     if name in ("B3_drift_refit", "B3_keep500"):
         keep = 50 if name == "B3_drift_refit" else None
         return DriftRefit(window=500, refit_every=50, keep_after_alarm=keep, kind=kind, alpha=0.05)
-    if name == "B4_hedge":
-        return HedgeEnsemble(build_library(d, warmup, kind), eta=0.1, share=0.01)
+    if name in ("B4_hedge", "B4_light"):
+        members = linear_members(d, kind) if name == "B4_light" else build_library(d, warmup, kind)
+        return HedgeEnsemble(members, eta=0.1, share=0.01)
     vcfg = ValidatorConfig(**cfg.get("validator", {}))
     ctrl_cfg = cfg.get("controller", {})
     if name == "B5_rule":

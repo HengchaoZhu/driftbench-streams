@@ -16,6 +16,38 @@ python -m aas.replay energy --csv data/energydata_complete.csv --out results/ene
 
 For a quick check add `--methods last B2_rls`. The full commands write 32 and 30 aggregate rows respectively. This run used Python 3.11.7, NumPy 2.4.6, scikit-learn 1.9.1 and river 0.27.0. Numerical differences can change detector and controller paths. Keep the raw CSVs outside version control.
 
+## Calibrate on separate history
+
+To compare the two-member Hedge baseline with its members and the full
+ensemble, use the same calibration length and warm-up for every method.
+
+```sh
+python -m aas.replay energy --csv data/energydata_complete.csv --out results/calibrated.csv --calibration-rows 500 --methods B1_rolling B2_rls B4_light B4_hedge
+```
+
+This produces eight summary rows. `B4_light` combines rolling regression
+and online RLS using the same delayed-loss weights as `B4_hedge`. It has
+no drift detector or tree. Select it explicitly to include it in a replay.
+
+With `--calibration-rows N`, the first N rows after lag alignment estimate
+feature means and population standard deviations. A feature constant during
+calibration stays zero. The target is divided by its own standard deviation
+without subtracting its mean. Use at least two calibration rows with varying
+targets. These statistics stay fixed throughout warm-up and scoring.
+The optional bike calendar indicators remain binary.
+
+Both delays skip another full period after calibration so every calibration
+label is available before the first warm-up prediction. With period P and
+warm-up W, the first scored source row has zero-based index `3*P + N + W`.
+Keep at least eight rows after that prefix. The CSV includes `calibration_rows`
+for calibrated runs. Compare `first`, `last` and `n` across files before
+comparing errors.
+
+Predictions, intervals and paired B3 predictions are restored to source units
+before scoring. MSE is therefore in squared source units. The threshold for
+counting changed B3 predictions is also applied in source units. Omitting
+the flag or using zero preserves the original grid, scaling and CSV schema.
+
 ## Design
 
 At step t the model predicts, then observes the label at t minus the feedback delay. The last available target before prediction has index t minus delay minus one. The two target lags use offsets 1 and 24 (bike) or 1 and 6 (energy), both shifted by the delay. The replay removes a common prefix of 48 or 12 observations before scaling on the first 1,000 retained rows. It scores all later predictions against the historical targets, including the last predictions whose labels have yet to reach the model.

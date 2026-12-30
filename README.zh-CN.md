@@ -22,6 +22,16 @@ python -m aas.experiments run --config configs/tiny.yaml --out results/tiny --no
 想观察延迟的影响，可以按[英文说明](README.md)中的第二条实验命令运行。完整网格规模较大，先阅读[实验设计](BENCHMARK.md)。默认无需 API 密钥，不含真实数据。运行输出可能包含配置和模型交互记录，请保留在本机。
 
 
+## 历史校准与轻量组合
+
+在[离线回放](docs/real-replay.md#calibrate-on-separate-history)中用 `--calibration-rows 500` 单独留出 500 条历史数据，估计特征和目标的尺度。两种反馈延迟共用相同的评分时间段。误差按原始单位计算，均方误差使用原始单位的平方。
+
+`B4_light` 用 Hedge 组合 B1 滚动回归和 B2 在线递推。运行下面的合成实验，可将它和两个单模型、完整组合一起比较。
+
+```sh
+python -m aas.experiments run --config configs/light.yaml --out results/light --no-plots
+```
+
 ## 工作流程
 
 ![Runtime data flow](docs/architecture.svg)

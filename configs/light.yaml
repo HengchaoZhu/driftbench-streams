@@ -1,0 +1,12 @@
+# Small offline comparison. Keep the reference fixed when adding a method.
+T: 1500
+warmup: 300
+scenarios: [S0, S1]
+dims: [10]
+delays: [0, 5]
+seeds: 2
+methods: [B1_rolling, B2_rls, B4_light, B4_hedge]
+reference_method: B1_rolling
+contrasts:
+  - [B4_light, B2_rls, preq_mse]
+  - [B4_light, B4_hedge, preq_mse]
