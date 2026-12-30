@@ -142,7 +142,10 @@ def test_paired_export_is_strict_json(tmp_path, reference, seeds, relative, boun
     rows = [{"scenario": "S1", "d": 4, "delay": 5, "method": method, "seed": seed, "preq_mse": value}
             for method, value in [("B0_frozen", reference), ("B5_rule", 1.0)]
             for seed in range(seeds)]
-    write_report(rows, cfg, tmp_path)
+    report = write_report(rows, cfg, tmp_path).read_text(encoding="utf-8")
+    if seeds == 1:
+        rel = "—" if relative is None else f"{relative:+.3f}"
+        assert f"| 1 | {rel} | {reference - 1.0:+.3f} |" in report
     raw = (tmp_path / "paired.json").read_text(encoding="utf-8")
     result, = json.loads(raw, parse_constant=lambda token: pytest.fail(f"Invalid JSON number {token}"))
     assert result["n"] == seeds
@@ -150,3 +153,22 @@ def test_paired_export_is_strict_json(tmp_path, reference, seeds, relative, boun
     assert result["abs_improvement"] == reference - 1.0
     for key in ("rel_lo", "rel_hi", "abs_lo", "abs_hi"):
         assert result[key] == bound
+
+
+@pytest.mark.filterwarnings("error::RuntimeWarning")
+@pytest.mark.parametrize("first_error", [0.0, 1.0])
+def test_perfect_mean_reference_preserves_all_absolute_pairs(tmp_path, first_error):
+    cfg = {"methods": ["mean50", "B2_rls"], "reference_method": "mean50",
+           "scenarios": ["S0"], "dims": [10], "delays": [5], "seeds": 2}
+    rows = [
+        {"scenario": "S0", "d": 10, "delay": 5, "method": method, "seed": seed, "preq_mse": value}
+        for method, scores in [("mean50", [0.0, 4.0]), ("B2_rls", [first_error, 2.0])]
+        for seed, value in enumerate(scores)
+    ]
+    report = write_report(rows, cfg, tmp_path).read_text(encoding="utf-8")
+    assert "| B2_rls | S0 | 10 | 5 | 2 | — |" in report
+    result, = json.loads((tmp_path / "paired.json").read_text(encoding="utf-8"))
+    assert result["n"] == 2 and result["wins"] == 1
+    assert result["abs_improvement"] == (2.0 - first_error) / 2
+    assert result["abs_lo"] < result["abs_improvement"] < result["abs_hi"]
+    assert all(result[key] is None for key in ("rel_improvement", "rel_lo", "rel_hi"))

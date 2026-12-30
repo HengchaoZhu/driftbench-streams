@@ -70,6 +70,11 @@ uses `mean50` as its explicit reference. It includes paired comparisons of
 B2 with B1 and the lightweight ensemble. The default replay and the
 pre-registered reference pool are unchanged.
 
+If `mean50` has zero MSE on any paired seed, the relative improvement for
+that cell is undefined. The report shows `—` and `paired.json` stores
+`null`. Absolute improvement and wins still use all matched finite scores.
+With a single pair, the report shows estimates without confidence intervals.
+
 ## Design
 
 At step t the model predicts, then observes the label at t minus the feedback delay. The last available target before prediction has index t minus delay minus one. The two target lags use offsets 1 and 24 (bike) or 1 and 6 (energy), both shifted by the delay. The replay removes a common prefix of 48 or 12 observations before scaling on the first 1,000 retained rows. It scores all later predictions against the historical targets, including the last predictions whose labels have yet to reach the model.
