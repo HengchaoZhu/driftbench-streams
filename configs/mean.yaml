@@ -1,0 +1,12 @@
+# Compare a feature-free predictor with the same models under both feedback delays.
+T: 1500
+warmup: 300
+scenarios: [S0, S1, S4]
+dims: [10]
+delays: [0, 5]
+seeds: 5
+methods: [mean50, B1_rolling, B2_rls, B4_light]
+reference_method: mean50
+contrasts:
+  - [B2_rls, B1_rolling, preq_mse]
+  - [B2_rls, B4_light, preq_mse]

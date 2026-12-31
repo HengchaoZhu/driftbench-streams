@@ -5,6 +5,7 @@ Models only ever see (x, y) pairs the engine has *revealed* (i.e. whose label ha
 from __future__ import annotations
 
 from collections import deque
+from math import fsum
 
 import numpy as np
 from sklearn.ensemble import HistGradientBoostingRegressor
@@ -46,6 +47,25 @@ def _linear(kind: str, alpha: float):
     if kind == "lasso":
         return Lasso(alpha=alpha, max_iter=5000)
     raise ValueError(kind)
+
+
+class RollingMean(AdaptiveModel):
+    """Mean of the most recent revealed labels, or zero before the first label."""
+
+    name = "rolling_mean"
+
+    def __init__(self, window: int = 50):
+        super().__init__()
+        if window < 1:
+            raise ValueError("window must be positive")
+        self.labels: deque[float] = deque(maxlen=window)
+
+    def predict(self, x):
+        # Re-sum the bounded history so an evicted outlier leaves no rounding drift.
+        return fsum(self.labels) / len(self.labels) if self.labels else 0.0
+
+    def _observe(self, x, y):
+        self.labels.append(y)
 
 
 class FrozenLinear(AdaptiveModel):

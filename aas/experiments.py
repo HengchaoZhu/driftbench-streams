@@ -27,13 +27,15 @@ from aas.data.synthetic import Stream, make_stream
 from aas.engine import RunLog, run_stream
 from aas.llm import PROMPT_HASH, BatchBroker, LLMController, make_adapter
 from aas.metrics import summarize
-from aas.models import DriftRefit, FrozenLinear, HedgeEnsemble, OnlineRLS, RollingLinear, build_library, linear_members
+from aas.models import (DriftRefit, FrozenLinear, HedgeEnsemble, OnlineRLS, RollingLinear,
+                        RollingMean, build_library, linear_members)
 
 # Pre-registered reference pool for paired comparisons: the non-controlled baselines only.
 # B5 is evaluated against this pool.
 BASELINE_POOL = ["B0_frozen", "B1_rolling", "B2_rls", "B3_drift_refit", "B4_hedge"]
 
 METHODS = {
+    "mean50": "Mean of the last 50 revealed labels",
     "B0_frozen": "Frozen ridge fitted on warmup",
     "B1_rolling": "Rolling-window LASSO",
     "B2_rls": "Online RLS with forgetting",
@@ -57,6 +59,8 @@ LLM_METHODS = ("A1_llm", "A1_llm_noguard")
 def build_method(name: str, stream: Stream, cfg: dict, seed: int, out_dir: Path | None = None, adapter=None):
     d, warmup = stream.d, stream.warmup
     kind = cfg.get("linear_kind", "lasso")
+    if name == "mean50":
+        return RollingMean(window=50)
     if name == "B0_frozen":
         # fit once on the labels revealed during the warm-up period [0, warmup): under label delay these are
         # the first warmup - delay labels, so the model is fitted before the evaluation window starts
@@ -282,9 +286,12 @@ def paired_comparison(rows: list[dict], treatment: str, reference: str, metric: 
             continue
         a = np.array([ms[treatment][s] for s in seeds])
         b = np.array([ms[reference][s] for s in seeds])
-        with np.errstate(divide="ignore", invalid="ignore"):  # count metrics can be 0 in the reference: use abs. there
-            rel = (b - a) / b
-        m_rel, lo_rel, hi_rel = t_ci(rel)
+        # Keep the same seeds for both estimates. Even one zero reference
+        # makes the mean of per-seed relative improvements undefined.
+        if np.any(b == 0):
+            m_rel = lo_rel = hi_rel = float("nan")
+        else:
+            m_rel, lo_rel, hi_rel = t_ci((b - a) / b)
         m_abs, lo_abs, hi_abs = t_ci(b - a)
         out.append({"scenario": scen, "d": d, "delay": delay, "n": len(seeds), "treatment": treatment, "reference": reference,
                     "rel_improvement": m_rel, "rel_lo": lo_rel, "rel_hi": hi_rel,
@@ -337,6 +344,14 @@ def _completeness(rows: list[dict], cfg: dict) -> str:
     return f"All {len(methods)} methods have {len(seeds)} seeds in each of the {len(cells)} cells."
 
 
+def _paired_interval(estimate: float, lo: float, hi: float) -> str:
+    if not math.isfinite(estimate):
+        return "—"
+    if not (math.isfinite(lo) and math.isfinite(hi)):
+        return f"{estimate:+.3f}"
+    return f"{estimate:+.3f} [{lo:+.3f}, {hi:+.3f}]"
+
+
 def write_report(rows: list[dict], cfg: dict, out_dir: Path) -> Path:
     methods = cfg["methods"]
     lines = ["# Benchmark report", "", f"Config: `{json.dumps({k: v for k, v in cfg.items() if k != 'llm'})}`", ""]
@@ -372,8 +387,8 @@ def write_report(rows: list[dict], cfg: dict, out_dir: Path) -> Path:
         for c in paired_comparison(rows, m, reference):
             comps.append(c)
             lines.append(f"| {m} | {c['scenario']} | {c['d']} | {c['delay']} | {c['n']} | "
-                         f"{c['rel_improvement']:+.3f} [{c['rel_lo']:+.3f}, {c['rel_hi']:+.3f}] | "
-                         f"{c['abs_improvement']:+.3f} [{c['abs_lo']:+.3f}, {c['abs_hi']:+.3f}] | {c['wins']}/{c['n']} |")
+                         f"{_paired_interval(c['rel_improvement'], c['rel_lo'], c['rel_hi'])} | "
+                         f"{_paired_interval(c['abs_improvement'], c['abs_lo'], c['abs_hi'])} | {c['wins']}/{c['n']} |")
     no_pairs = "Not available because no shared seeds have finite scores for both methods."
     if not comps and len(methods) > 1:
         lines += ["", no_pairs]
@@ -393,7 +408,7 @@ def write_report(rows: list[dict], cfg: dict, out_dir: Path) -> Path:
         for c in cs:
             comps.append({**c, "metric": metric})
             lines.append(f"| {c['scenario']} | {c['d']} | {c['delay']} | {c['n']} | "
-                         f"{c['abs_improvement']:+.3f} [{c['abs_lo']:+.3f}, {c['abs_hi']:+.3f}] | {c['wins']}/{c['n']} |")
+                         f"{_paired_interval(c['abs_improvement'], c['abs_lo'], c['abs_hi'])} | {c['wins']}/{c['n']} |")
     # JSON has no NaN or infinity. Preserve finite estimates even when a bound is unavailable.
     paired_rows = [
         {key: None if isinstance(value, float) and not math.isfinite(value) else value

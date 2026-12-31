@@ -39,6 +39,8 @@ The [UCI replay guide and measurements](docs/real-replay.md) compare 62 runs on 
 
 For an opt-in comparison, [fit scales on earlier observations](docs/real-replay.md#calibrate-on-separate-history) and include `B4_light` alongside the full Hedge ensemble. To try both ensembles on generated data, run `python -m aas.experiments run --config configs/light.yaml --out results/light --no-plots`.
 
+Use [`mean50`](docs/real-replay.md#rolling-mean-baseline) to check whether a model beats a forecast that uses only the last 50 available labels. Run `python -m aas.experiments run --config configs/mean.yaml --out results/mean --no-plots` to compare it with rolling regression, online recursive least squares (B2) and their lightweight ensemble.
+
 ## Where to start reading
 
 - `aas/data/synthetic.py` creates the streams. `aas/engine.py` controls when labels become visible.
