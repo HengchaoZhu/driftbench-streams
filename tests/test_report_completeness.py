@@ -5,7 +5,7 @@ import json
 import pytest
 import yaml
 
-from aas.experiments import main, paired_comparison, write_report
+from aas.experiments import load_results, main, paired_comparison, write_report
 
 
 def _report(tmp_path, pairs, methods=("B0_frozen",)):
@@ -23,6 +23,47 @@ def _report(tmp_path, pairs, methods=("B0_frozen",)):
     out = tmp_path / "merged"
     main(["report", "--config", str(config), "--results", str(source), "--out", str(out)])
     return (out / "report.md").read_text(encoding="utf-8")
+
+
+def test_report_preserves_exact_seed_ids(tmp_path):
+    low = 2**53
+    path = tmp_path / "seeds.csv"
+    path.write_text(
+        "method,scenario,d,delay,seed,preq_mse\n"
+        f"mean50,S0,10,5,{low},1\n"
+        f"mean50,S0,10,5,{low + 1}.0,4\n"
+        f"B2_rls,S0,10,5,{low},2\n",
+        encoding="utf-8",
+    )
+    rows = load_results([path])
+    assert {r["seed"] for r in rows} == {low, low + 1}
+    pair, = paired_comparison(rows, "B2_rls", "mean50")
+    assert pair["n"] == 1 and pair["abs_improvement"] == -1.0
+
+
+@pytest.mark.parametrize("field, value", [
+    ("seed", "100.5"), ("d", "4.0000000000000001"), ("delay", "inf"),
+    ("eval_start", "1.5"), ("seed", ""), ("seed", "NaN"), ("seed", "1e9999"),
+    ("seed", "bad"), ("seed", "10__0"),
+])
+def test_invalid_integer_leaves_previous_report_intact(tmp_path, capsys, field, value):
+    report = _report(tmp_path, [(0, "1e2"), (0, "101.0"), (5, 100), (5, 101)])
+    assert "INCOMPLETE" not in report
+    out = tmp_path / "merged"
+    previous = {p.name: p.read_bytes() for p in out.iterdir()}
+    other = tmp_path / "later.csv"
+    row = dict(method="B0_frozen", scenario="S1", d=4, delay=0, seed=100, eval_start=10, preq_mse=2)
+    row[field] = value
+    with other.open("w", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=row.keys())
+        writer.writeheader()
+        writer.writerow(row)
+    with pytest.raises(SystemExit) as exc:
+        main(["report", "--config", str(tmp_path / "grid.yaml"), "--results",
+              str(tmp_path / "slice.csv"), str(other), "--out", str(out)])
+    assert exc.value.code == 2
+    assert f"later.csv:2: invalid integer for {field}" in capsys.readouterr().err
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == previous
 
 
 def test_full_grid_with_nonzero_seed_start(tmp_path):

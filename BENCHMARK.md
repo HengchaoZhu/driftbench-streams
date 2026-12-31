@@ -123,6 +123,12 @@ alongside populated ones. If a populated slice lacks a required column,
 there are no result rows at all, or a method name is unrecognized, the
 command exits with status 2 and leaves previous output files unchanged.
 
+The fields `d`, `delay`, `seed` and, when present, `eval_start` must contain
+finite integers. Decimal forms such as `100.0` and `1e2` both mean `100`.
+The report preserves distinct integer seeds even above 2⁵³. A fractional
+value such as `100.5` stops the merge before any output changes. The error
+identifies the input file, line and field.
+
 ## Reproduce the reference figure
 
 Run from the repository root after installation. The script reads the per-run CSV, checks the six cells per method and requires the exact seeds 0 through 9.
