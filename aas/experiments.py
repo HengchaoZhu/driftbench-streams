@@ -7,8 +7,10 @@ from __future__ import annotations
 import argparse
 import csv
 import multiprocessing as mp
+import sys
 import threading
 from concurrent.futures import ProcessPoolExecutor
+from decimal import Decimal, InvalidOperation
 from itertools import product
 
 from threadpoolctl import threadpool_limits
@@ -227,6 +229,20 @@ def run_grid(cfg: dict, out_dir: Path, progress: bool = True, workers: int = 1) 
     return rows
 
 
+def _result_integer(value: str | None) -> int:
+    """Read integer-valued CSV fields without rounding distinct seeds together."""
+    if not value or "_" in value:
+        raise ValueError
+    number = Decimal(value)
+    if not number.is_finite() or number != number.to_integral_value():
+        raise ValueError
+    # Bound exponent expansion before constructing an integer for CSV output.
+    limit = sys.get_int_max_str_digits() or sys.int_info.default_max_str_digits
+    if number and number.adjusted() >= limit:
+        raise ValueError
+    return int(number)
+
+
 def load_results(paths: list[str | Path]) -> list[dict]:
     """Read one or more results.csv files written by run_grid back into typed rows.
 
@@ -248,7 +264,10 @@ def load_results(paths: list[str | Path]) -> list[dict]:
                     if k in ("method", "scenario", "llm_adapter", "llm_prompt"):
                         row[k] = v or ""
                     elif k in ("d", "delay", "seed", "eval_start"):
-                        row[k] = int(float(v))
+                        try:
+                            row[k] = _result_integer(v)
+                        except (InvalidOperation, ValueError) as exc:
+                            raise ValueError(f"{Path(p).name}:{reader.line_num}: invalid integer for {k}") from exc
                     else:
                         row[k] = float(v) if v not in ("", None) else float("nan")
                 rows.append(row)
